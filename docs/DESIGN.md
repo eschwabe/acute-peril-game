@@ -23,6 +23,7 @@ static page on a personal website.
 | Mouse | Aim |
 | Left mouse button (hold) | Fire |
 | P or Esc | Pause |
+| M | Mute sound |
 
 Gamepad and touch support are possible later additions, not part of version 1.
 
@@ -59,10 +60,18 @@ Ideas to try: spread shot, rapid fire, shield, and a screen-clearing bomb.
 
 ## Audio and visuals
 
-- Glow from additive blending and filters, particle explosions, screen shake,
-  and a background grid that warps around explosions (step 2).
-- Sound effects generated in the browser with the Web Audio API, so the game
-  ships with no audio files (step 2).
+- Glow from a bloom filter (pixi-filters `AdvancedBloomFilter`) on the ships,
+  enemies, bullets and particles. The grid sits outside the bloom so it stays a
+  dim backdrop.
+- Particle explosions using additive-blended line sparks, colored per enemy.
+- Screen shake driven by a "trauma" value that decays over time; squaring it
+  keeps small hits subtle and big hits dramatic.
+- A spring-mass background grid: explosions push grid points outward and
+  springs pull them back, so ripples spread across the arena. The ship's
+  exhaust gently disturbs it too.
+- Sound effects generated in the browser with the Web Audio API (shots,
+  explosions, spawns, start and game-over jingles), so the game ships with no
+  audio files.
 - Music (step 4): either one small audio file or a generated synth loop.
 
 ## Tech

@@ -43,6 +43,11 @@ export class Input {
     return this.keys.has(code);
   }
 
+  /** True on a frame where any key was first pressed. */
+  get anyKeyPressed(): boolean {
+    return this.pressed.size > 0;
+  }
+
   /** True only on the frame the key was first pressed. */
   justPressed(code: string): boolean {
     return this.pressed.has(code);

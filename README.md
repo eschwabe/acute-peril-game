@@ -23,6 +23,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 - **Mouse**: aim
 - **Hold left click**: fire
 - **P** or **Esc**: pause
+- **M**: mute
 
 ## Build for the web
 
