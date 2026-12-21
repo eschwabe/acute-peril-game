@@ -75,6 +75,7 @@ export class Game {
 
   constructor(private readonly app: Application) {
     this.input = new Input(app.canvas);
+    this.sfx.listenForGestures();
 
     this.particles = new Particles(app.renderer);
     // Bloom makes every bright line glow, which gives the neon look. The grid

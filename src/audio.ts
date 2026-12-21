@@ -10,10 +10,18 @@ export class Sfx {
   muted = false;
   musicOn = true;
 
-  /** Call from a user gesture (click or key press). */
+  /**
+   * Start or resume audio. Must run inside a user gesture's event handler
+   * (see listenForGestures); calling it from the game loop is not enough in
+   * Safari.
+   */
   unlock(): void {
     if (!this.ctx) {
-      const ctx = new AudioContext();
+      const Ctor =
+        window.AudioContext ??
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctor) return;
+      const ctx = new Ctor();
       this.ctx = ctx;
       this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : 0.5;
@@ -25,10 +33,27 @@ export class Sfx {
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // Safari only lets audio start inside the gesture's own event handler, and
+    // can leave the context 'interrupted' after the tab sleeps, so resume on
+    // any state that isn't running and play one silent sample to wake it.
+    if (this.ctx.state !== 'running') {
+      void this.ctx.resume().catch(() => undefined);
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+      src.connect(this.ctx.destination);
+      src.start();
+    }
     if (!this.music && this.master && this.noise) {
       this.music = new Music(this.ctx, this.master, this.noise);
       this.music.setOn(this.musicOn);
+    }
+  }
+
+  /** Unlock audio from real user gestures anywhere on the page. */
+  listenForGestures(): void {
+    const unlock = () => this.unlock();
+    for (const type of ['pointerdown', 'pointerup', 'click', 'keydown', 'touchend']) {
+      window.addEventListener(type, unlock, { capture: true });
     }
   }
 
