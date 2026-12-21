@@ -3,6 +3,10 @@
 A neon twin-stick arena shooter for the browser. You are a triangle. Everything
 else wants you gone.
 
+Fight through numbered levels. Each level is four waves and then a boss, and
+a meter at the top of the screen shows how far through the level you are.
+After the fifth level the game keeps going, harder each time.
+
 Built with [PixiJS](https://pixijs.com), TypeScript, and Vite. Every shape is
 drawn in code, so there are no image assets.
 
@@ -74,7 +78,9 @@ Notes:
   supports. It plays with mouse and keyboard or with touch.
 - Any static host works, including GitHub Pages, Netlify, Cloudflare Pages
   or plain shared hosting.
-- Add `?wave=N` to the URL to jump to a later wave when testing.
+- When testing, add `?level=N` to the URL to start at level N, or
+  `?level=N&wave=5` to go straight to that level's boss. The older
+  `?wave=N` still works (it counts waves and boss fights across levels).
 
 ## Docs
 

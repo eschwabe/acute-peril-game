@@ -63,6 +63,30 @@ ends with a playable build.
 | Player | Triangle |
 | Enemies | Geometric shapes; bosses are combinations of shapes |
 
+## Levels with a progress meter (in review)
+
+- Numbered levels replace the endless wave count. Each level is 4 waves and
+  then a boss fight with the Hexarch.
+- Five authored levels (First Contact, Crossfire, Fracture, Orbit, Acute
+  Peril) bring in new enemies a level at a time and speed enemies up from
+  level 3. After level 5 the game keeps going as "Overdrive" levels with
+  every enemy, bigger waves and a little more speed each time.
+- The boss gets tougher each level: more health, quicker and denser orb rings,
+  a five-shot aimed fan from level 3, and a wider mix of summoned minions. It
+  is named HEXARCH, then HEXARCH MK II, MK III and so on.
+- A neon progress meter under the HUD: one segment per wave that fills as the
+  wave's enemies die, with a boss hexagon at the end. During the fight it
+  becomes the boss's health bar, and it flashes gold when the level is clear.
+- "LEVEL N" banner with the level's name at the start of each level. Beating
+  the boss destroys its minions, then shows "LEVEL N CLEAR" with a score
+  bonus (2000 times the level) and a spare bomb, on top of the boss's extra
+  life and two power-ups.
+- The HUD shows the level and wave (for example "LEVEL 2 · WAVE 3/4").
+- High scores record the level reached; older saved scores still load and
+  show a level worked out from their wave.
+- `?level=N` starts at level N (`&wave=5` jumps to its boss); `?wave=N` still
+  works and maps the old wave count onto levels.
+
 ## Future features
 
 Ideas for after the four planned steps:

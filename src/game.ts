@@ -2,18 +2,26 @@ import { Application, BlurFilter, Container, Graphics, Text, TextStyle } from 'p
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { Boss } from './boss';
-import { ARENA, BOMB, BULLET, COLORS, ENEMY, FX, PLAYER, POWERUP, WAVES } from './config';
+import { ARENA, BOMB, BULLET, COLORS, ENEMY, FX, LEVELS, PLAYER, POWERUP, WAVES } from './config';
 import { Enemy, type EnemyKind } from './enemies';
 import { Bullet, EnemyShot, Player } from './entities';
 import { WarpGrid } from './grid';
 import { Input } from './input';
 import { circlesHit, clamp, dist2, rand, type Vec } from './math';
+import { LevelMeter, type MeterView } from './meter';
 import { Particles } from './particles';
 import { addScore, formatScores, loadScores } from './scores';
 import { TouchControls } from './touch';
 import { safeArea, type Insets } from './viewport';
 import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
-import { planWave, type SpawnGroup, type WavePlan } from './waves';
+import {
+  fromStage,
+  levelSpec,
+  planWave,
+  stageOf,
+  type SpawnGroup,
+  type WavePlan,
+} from './waves';
 
 type State = 'title' | 'playing' | 'paused' | 'over';
 
@@ -34,8 +42,9 @@ export class Game {
   private readonly powerText: Text;
   private readonly waveText: Text;
   private readonly livesText: Text;
-  private readonly bossBar = new Graphics();
+  private readonly meter = new LevelMeter();
   private readonly banner: Text;
+  private readonly subBanner: Text;
   private readonly flash = new Graphics();
   private readonly overlay = new Container();
   private readonly overlayDim = new Graphics();
@@ -67,18 +76,29 @@ export class Game {
   private worldY = 0;
   private trailTimer = 0;
   private bannerTimer = 0;
+  private bannerMajor = false;
   private flashAlpha = 0;
   /** In portrait the arena is turned 90 degrees so it fills the screen. */
   private rotated = false;
+  /** HUD text scale and the room the level label has between score and lives. */
+  private hudScale = 1;
+  private labelRoom = Infinity;
   private overlayLogo = false;
 
-  // Waves.
+  // Levels and waves.
+  private level = 1;
   private wave: WavePlan | null = null;
+  private waveDone = false;
+  private waveKills = 0;
   private waveTime = 0;
   private groupIndex = 0;
   private groupTimer = 0;
   private breakTimer = 0;
-  private nextWave = 1;
+  private nextIndex = 1;
+  /** Counts down from LEVELS.clearTime once a level's boss is beaten. */
+  private clearTimer = 0;
+  private clearShown = false;
+  private speedScale = 1;
   private attractTimer = 0;
 
   constructor(private readonly app: Application) {
@@ -138,13 +158,20 @@ export class Game {
     });
     this.banner.anchor.set(0.5);
     this.banner.visible = false;
+    this.subBanner = new Text({
+      text: '',
+      style: { fontFamily: FONT, fontSize: 20, fill: COLORS.text, letterSpacing: 4 },
+    });
+    this.subBanner.anchor.set(0.5);
+    this.subBanner.visible = false;
     this.hud.addChild(
       this.scoreText,
       this.powerText,
       this.waveText,
       this.livesText,
-      this.bossBar,
+      this.meter.gfx,
       this.banner,
+      this.subBanner,
     );
 
     this.overlayTitle = new Text({
@@ -209,6 +236,32 @@ export class Game {
     });
 
     app.ticker.add((ticker) => this.tick(Math.min(ticker.deltaMS / 1000, 1 / 20)));
+    // Dev-only helpers on `window.__peril` for testing levels quickly; the
+    // production build drops this block.
+    if (import.meta.env.DEV) {
+      (window as unknown as Record<string, unknown>).__peril = {
+        killAll: () => this.clearEnemies(),
+        hurtBoss: (damage: number) => {
+          if (!this.boss) return false;
+          for (const hit of this.boss.bomb(damage)) this.onBossHit(hit);
+          return true;
+        },
+        info: () => ({
+          state: this.state,
+          level: this.level,
+          wave: this.wave?.index ?? 0,
+          boss: this.boss
+            ? { hp: this.boss.hp, maxHp: this.boss.maxHp, name: this.boss.name }
+            : null,
+          meter: this.meter.shown,
+          clearing: this.clearTimer > 0,
+          enemies: this.enemies.length,
+          score: this.score,
+          lives: this.lives,
+          bombs: this.bombs,
+        }),
+      };
+    }
   }
 
   /** Scale the arena to fit the window, leaving room for the HUD. */
@@ -234,7 +287,9 @@ export class Game {
 
     // In portrait with touch, the HUD sits under the touch buttons.
     const hudTop = touch && narrow ? this.touch.topButtonsBottom + 8 : safe.top + 16 * hs;
-    const top = hudTop + (narrow ? 66 : 40) * hs;
+    // The level meter sits under the label; its boss icon needs ~12px below it.
+    const meterOff = (narrow ? 56 : 26) * hs;
+    const top = hudTop + Math.max((narrow ? 66 : 40) * hs, meterOff + 14);
     const bottom = h - safe.bottom - pad;
     const viewW = rotated ? ARENA.height : ARENA.width;
     const viewH = rotated ? ARENA.width : ARENA.height;
@@ -260,9 +315,18 @@ export class Game {
     this.scoreText.position.set(hudLeft, hudTop);
     if (narrow) this.powerText.position.set(hudLeft, hudTop + 30 * hs);
     else this.powerText.position.set(hudLeft + 230 * hs, hudTop + 5 * hs);
-    this.waveText.position.set(narrow ? (hudLeft + hudRight) / 2 : w / 2, hudTop - 4 * hs);
+    const hudMid = narrow ? (hudLeft + hudRight) / 2 : w / 2;
+    this.waveText.position.set(hudMid, hudTop - 4 * hs);
+    // The level meter sits under the level label (it doubles as the boss bar).
+    this.meter.gfx.position.set(hudMid, hudTop + meterOff);
+    // Leave room for the boss icon at either end, and keep clear of the score and lives.
+    this.meter.width = narrow
+      ? Math.min(420, hudRight - hudLeft - 70)
+      : Math.min(420, w * 0.35, hudRight - hudLeft - 2 * 190 * hs - 30);
     this.livesText.position.set(hudRight, hudTop);
-    this.bossBar.position.set(w / 2, hudTop + (narrow ? 56 : 26) * hs);
+    this.hudScale = hs;
+    // On narrow screens the label shares a line with the score and lives.
+    this.labelRoom = narrow ? hudRight - hudLeft - 2 * 185 * hs : Infinity;
     this.banner.position.set(w / 2, y + (viewH * scale) / 2 - Math.min(120, viewH * scale * 0.2));
     this.fitBanner();
     this.overlayDim.clear().rect(0, 0, w, h).fill({ color: COLORS.background, alpha: 0.6 });
@@ -308,6 +372,9 @@ export class Game {
     const w = this.app.screen.width;
     this.banner.scale.set(1);
     this.banner.scale.set(Math.min(1, (w * 0.92) / Math.max(1, this.banner.width)));
+    this.subBanner.scale.set(1);
+    this.subBanner.scale.set(Math.min(1, (w * 0.92) / Math.max(1, this.subBanner.width)));
+    this.subBanner.position.set(this.banner.x, this.banner.y + 44 * this.banner.scale.y);
   }
 
   /** The controls line for menus: keyboard and mouse, or touch. */
@@ -338,8 +405,8 @@ export class Game {
   private showTitle(): void {
     this.state = 'title';
     this.hud.visible = false;
-    this.bannerTimer = 0;
-    this.banner.visible = false;
+    this.hideBanner();
+    this.speedScale = 1;
     this.sfx.setIntensity(0);
     this.showOverlay(
       'ACUTE PERIL',
@@ -370,12 +437,26 @@ export class Game {
     this.logoShip.rotation = -Math.PI / 2 + Math.sin(this.time * 1.5) * 0.15;
   }
 
-  private showBanner(text: string, color: number = COLORS.text): void {
+  /**
+   * Show a centered message. Major banners (levels, bosses) aren't replaced by
+   * minor ones such as power-up names while they're up.
+   */
+  private showBanner(text: string, color: number = COLORS.text, sub = '', major = false): void {
+    if (!major && this.bannerMajor && this.bannerTimer > 0) return;
     this.banner.text = text;
     this.banner.style.fill = color;
     this.banner.visible = true;
-    this.bannerTimer = 2;
+    this.subBanner.text = sub;
+    this.subBanner.visible = sub !== '';
+    this.bannerMajor = major;
+    this.bannerTimer = major ? 2.6 : 2;
     this.fitBanner();
+  }
+
+  private hideBanner(): void {
+    this.bannerTimer = 0;
+    this.banner.visible = false;
+    this.subBanner.visible = false;
   }
 
   private updateHud(): void {
@@ -383,20 +464,40 @@ export class Game {
     const lives = this.lives > 5 ? `▲×${this.lives}` : '▲'.repeat(Math.max(0, this.lives));
     const bombs = '✦'.repeat(this.bombs);
     this.livesText.text = bombs ? `${bombs}   ${lives}` : lives;
-    this.waveText.text = this.wave ? `WAVE ${this.wave.number}` : '';
+    this.waveText.text = this.levelLabel();
+    const labelW = this.waveText.width / this.waveText.scale.x;
+    this.waveText.scale.set(Math.min(this.hudScale, this.labelRoom / Math.max(1, labelW)));
     const parts: string[] = [];
     if (this.powers.spread > 0) parts.push(`SPREAD ${Math.ceil(this.powers.spread)}`);
     if (this.powers.rapid > 0) parts.push(`RAPID ${Math.ceil(this.powers.rapid)}`);
     if (this.player.shield) parts.push('SHIELD');
     this.powerText.text = parts.join('  ');
+  }
 
-    const g = this.bossBar.clear();
-    if (this.boss) {
-      const width = Math.min(420, this.app.screen.width * 0.35);
-      const frac = Math.max(0, this.boss.hp / this.boss.maxHp);
-      g.rect(-width / 2, 0, width, 7).fill({ color: 0xffffff, alpha: 0.15 });
-      g.rect(-width / 2, 0, width * frac, 7).fill(this.boss.exposed ? 0xff2d6f : 0xffb02e);
+  private levelLabel(): string {
+    const wave = this.wave;
+    if (!wave) return '';
+    if (this.clearTimer > 0) return `LEVEL ${this.level} CLEAR`;
+    if (wave.boss) return `LEVEL ${this.level} · ${this.boss?.name ?? 'BOSS'}`;
+    return `LEVEL ${this.level} · WAVE ${wave.index}/${LEVELS.waves}`;
+  }
+
+  private meterView(): MeterView {
+    const wave = this.wave;
+    if (this.clearTimer > 0) return { phase: 'clear' };
+    if (wave?.boss) {
+      const b = this.boss;
+      return b
+        ? { phase: 'boss', health: b.hp / b.maxHp, exposed: b.exposed }
+        : { phase: 'boss', health: 1, exposed: false };
     }
+    // Finished waves are full segments; the current one fills with its kills.
+    let done = 0;
+    if (wave) {
+      const current = this.waveDone ? 1 : Math.min(1, this.waveKills / Math.max(1, wave.total));
+      done = wave.index - 1 + current;
+    }
+    return { phase: 'waves', waves: LEVELS.waves, progress: done / LEVELS.waves };
   }
 
   private clearEntities(): void {
@@ -420,9 +521,14 @@ export class Game {
     this.powers = { spread: 0, rapid: 0 };
     this.fireCooldown = 0;
     this.wave = null;
+    this.waveDone = false;
+    this.clearTimer = 0;
     this.breakTimer = 1;
-    // `?wave=N` in the URL starts at wave N, handy for testing later waves.
-    this.nextWave = Math.max(1, Number(new URLSearchParams(location.search).get('wave')) || 1);
+    this.meter.reset();
+    const start = startingPoint();
+    this.level = start.level;
+    this.nextIndex = start.index;
+    this.speedScale = levelSpec(this.level).speed;
     this.particles.clear();
     this.trauma = 0;
     this.player.reset();
@@ -437,8 +543,7 @@ export class Game {
 
   private pause(): void {
     this.state = 'paused';
-    this.bannerTimer = 0;
-    this.banner.visible = false;
+    this.hideBanner();
     this.showOverlay(
       'PAUSED',
       this.touch.active
@@ -458,14 +563,17 @@ export class Game {
     this.state = 'over';
     this.overTimer = 0;
     this.player.gfx.visible = false;
-    this.bannerTimer = 0;
-    this.banner.visible = false;
+    this.hideBanner();
     this.sfx.gameOver();
     this.sfx.setIntensity(0);
-    const wave = this.wave?.number ?? 0;
-    const rank = addScore(this.score, wave);
+    const stage = this.wave ? stageOf(this.level, this.wave.index) : 0;
+    const rank = addScore(this.score, this.level, stage);
     const headline =
-      rank === 0 ? 'NEW HIGH SCORE!' : rank > 0 ? `You placed #${rank + 1}` : `Wave ${wave}`;
+      rank === 0
+        ? `NEW HIGH SCORE!  Level ${this.level}`
+        : rank > 0
+          ? `You placed #${rank + 1}  ·  Level ${this.level}`
+          : `Level ${this.level}`;
     this.showOverlay(
       'GAME OVER',
       `Score ${this.score}\n${headline}\n\n` +
@@ -541,6 +649,8 @@ export class Game {
         this.bannerTimer -= dt;
         this.banner.alpha = Math.min(1, this.bannerTimer * 2);
         this.banner.visible = this.bannerTimer > 0;
+        this.subBanner.alpha = this.banner.alpha;
+        this.subBanner.visible = this.banner.visible && this.subBanner.text !== '';
       }
     }
     this.flash.alpha = this.flashAlpha;
@@ -621,9 +731,10 @@ export class Game {
     this.updateEnemies(dt);
     this.boss?.update(dt, this.player, {
       shoot: (x, y, vx, vy) => this.addShot(x, y, vx, vy),
-      summon: (x, y) => this.spawnEnemy('seeker', clamp(x, 40, ARENA.width - 40), y),
+      summon: (x, y) => this.spawnEnemy(this.summonKind(), clamp(x, 40, ARENA.width - 40), y),
     });
     this.handleCollisions();
+    if (this.state === 'playing') this.meter.update(dt, this.meterView(), this.time);
     this.updateHud();
   }
 
@@ -649,51 +760,89 @@ export class Game {
 
   // ---------------------------------------------------------------- waves
 
-  private startWave(n: number): void {
-    this.wave = planWave(n);
+  private startWave(): void {
+    const wave = planWave(this.level, this.nextIndex);
+    this.wave = wave;
+    this.waveDone = false;
+    this.waveKills = 0;
     this.waveTime = 0;
     this.groupIndex = 0;
     this.groupTimer = 0.5;
-    if (this.wave.boss) {
-      this.showBanner('WARNING: BOSS', 0xff2d6f);
+    this.speedScale = levelSpec(this.level).speed;
+    if (wave.boss) {
+      this.showBanner('WARNING: BOSS', 0xff2d6f, `LEVEL ${this.level}`, true);
       this.sfx.gameOver();
+    } else if (wave.index === 1) {
+      this.showBanner(`LEVEL ${this.level}`, COLORS.player, levelSpec(this.level).name, true);
     } else {
-      this.showBanner(`WAVE ${n}`);
+      this.showBanner(`WAVE ${wave.index}`, COLORS.text, `LEVEL ${this.level}`);
     }
   }
 
   private updateWaves(dt: number): void {
+    if (this.clearTimer > 0) {
+      this.clearTimer -= dt;
+      if (!this.clearShown && this.clearTimer <= LEVELS.clearTime - 1.6) this.levelClear();
+      if (this.clearTimer <= 0) {
+        this.level += 1;
+        this.nextIndex = 1;
+        this.startWave();
+      }
+      return;
+    }
     if (this.breakTimer > 0) {
       this.breakTimer -= dt;
-      if (this.breakTimer <= 0) this.startWave(this.nextWave++);
+      if (this.breakTimer <= 0) this.startWave();
       return;
     }
     const wave = this.wave;
-    if (!wave) return;
+    if (!wave || this.waveDone) return;
     this.waveTime += dt;
     this.groupTimer -= dt;
     if (this.groupIndex < wave.groups.length && this.groupTimer <= 0) {
       this.spawnGroup(wave.groups[this.groupIndex++]);
       this.groupTimer = wave.interval;
-      if (wave.boss && !this.boss && this.groupIndex === 1) this.spawnBoss(wave.number);
+      if (wave.boss && !this.boss && this.groupIndex === 1) this.spawnBoss();
     }
     if (this.groupIndex < wave.groups.length) return;
 
     const done = wave.boss
       ? !this.boss && this.enemies.length === 0
       : this.enemies.length <= WAVES.leftoverEnemies || this.waveTime > WAVES.maxTime;
-    if (done) {
-      this.breakTimer = WAVES.breakTime;
-      // A reward every third wave.
-      if (!wave.boss && wave.number % 3 === 0) {
-        this.addPickup(PowerUp.random(ARENA.width / 2, ARENA.height / 2));
-      }
+    if (!done) return;
+    this.waveDone = true;
+    if (wave.boss) {
+      this.clearTimer = LEVELS.clearTime;
+      this.clearShown = false;
+      return;
     }
+    this.nextIndex = wave.index + 1;
+    this.breakTimer = WAVES.breakTime;
+    // A reward halfway through each level.
+    if (wave.index === 2) this.addPickup(PowerUp.random(ARENA.width / 2, ARENA.height / 2));
+  }
+
+  /** The level-complete moment: a score bonus and a spare bomb. */
+  private levelClear(): void {
+    this.clearShown = true;
+    const bonus = LEVELS.bonus * this.level;
+    this.score += bonus;
+    this.bombs = Math.min(BOMB.max, this.bombs + 1);
+    this.showBanner(
+      `LEVEL ${this.level} CLEAR`,
+      COLORS.player,
+      `BONUS +${bonus}  ·  +1 ✦`,
+      true,
+    );
+    this.sfx.start();
   }
 
   private spawnGroup(g: SpawnGroup): void {
     const positions = this.formation(g);
-    for (const p of positions) this.spawnEnemy(g.kind, p.x, p.y);
+    for (const p of positions) {
+      const e = this.spawnEnemy(g.kind, p.x, p.y);
+      if (e) e.tally = true;
+    }
     this.sfx.spawn();
   }
 
@@ -756,15 +905,46 @@ export class Game {
     return { x, y };
   }
 
-  private spawnEnemy(kind: EnemyKind, x: number, y: number, spawnTime?: number): void {
-    if (this.enemies.length >= WAVES.maxEnemies) return;
-    const e = new Enemy(kind, x, y, spawnTime);
+  private spawnEnemy(kind: EnemyKind, x: number, y: number, spawnTime?: number): Enemy | null {
+    if (this.enemies.length >= WAVES.maxEnemies) return null;
+    const e = new Enemy(kind, x, y, spawnTime, this.speedScale);
     this.enemies.push(e);
     this.enemyLayer.addChild(e.gfx);
+    return e;
   }
 
-  private spawnBoss(waveNumber: number): void {
-    this.boss = new Boss(Math.floor(waveNumber / WAVES.bossEvery));
+  /** Count a planned enemy's death toward the level meter. */
+  private tally(e: Enemy): void {
+    if (!e.tally) return;
+    e.tally = false;
+    this.waveKills += 1;
+  }
+
+  /** Destroy every enemy for its points, as when a boss falls. */
+  private clearEnemies(): void {
+    for (const e of this.enemies) {
+      // Skip points for any already shot down this frame.
+      if (e.hp > 0) this.score += e.score;
+      this.tally(e);
+      this.explodeEnemy(e, true);
+      e.gfx.destroy();
+    }
+    this.enemies = [];
+  }
+
+  /** Later bosses summon a wider mix of minions. */
+  private summonKind(): EnemyKind {
+    const kinds: EnemyKind[] =
+      this.level >= 5
+        ? ['seeker', 'dodger', 'lancer']
+        : this.level >= 3
+          ? ['seeker', 'dodger']
+          : ['seeker'];
+    return kinds[Math.floor(Math.random() * kinds.length)];
+  }
+
+  private spawnBoss(): void {
+    this.boss = new Boss(this.level);
     this.sfx.setIntensity(2);
     this.enemyLayer.addChild(this.boss.gfx);
     this.shake(0.4);
@@ -812,6 +992,7 @@ export class Game {
     const p = this.player;
     for (const e of this.enemies) {
       if (e.active) this.score += e.score;
+      this.tally(e);
       this.explodeEnemy(e, true);
       e.gfx.destroy();
     }
@@ -884,6 +1065,7 @@ export class Game {
   /** Score, effects, drops and splits for a destroyed enemy. */
   private killEnemy(e: Enemy): void {
     this.score += e.score;
+    this.tally(e);
     this.explodeEnemy(e);
     if (e.kind === 'splitter') {
       for (let i = 0; i < 3; i++) this.spawnEnemy('mite', e.x, e.y, 0.15);
@@ -916,8 +1098,10 @@ export class Game {
     this.sfx.setIntensity(1);
     for (const s of this.shots) s.gfx.destroy();
     this.shots = [];
+    // Its minions go down with it, so the level ends on the boss.
+    this.clearEnemies();
     this.lives += 1;
-    this.showBanner('BOSS DESTROYED  +1 ▲', COLORS.player);
+    this.showBanner('BOSS DESTROYED', COLORS.player, '+1 ▲', true);
     this.addPickup(PowerUp.random(d.x - 40, d.y));
     this.addPickup(PowerUp.random(d.x + 40, d.y));
   }
@@ -1027,6 +1211,7 @@ export class Game {
     for (const e of this.enemies) {
       if (dead.has(e) || dist2(e, p) >= PLAYER.clearRadius ** 2) continue;
       dead.add(e);
+      this.tally(e);
       this.particles.burst(e.x, e.y, e.color, 20, { speed: 380, life: 0.6 });
     }
     this.shots = this.shots.filter((s) => {
@@ -1036,4 +1221,20 @@ export class Game {
     });
     return true;
   }
+}
+
+/**
+ * Where a run starts. `?level=N` starts at level N (add `&wave=K` for wave K of
+ * it, where K = LEVELS.waves + 1 is the boss). A bare `?wave=N` keeps its old
+ * meaning, an overall wave count with a boss every fifth.
+ */
+function startingPoint(): { level: number; index: number } {
+  const q = new URLSearchParams(location.search);
+  const level = Math.floor(Number(q.get('level')));
+  const wave = Math.floor(Number(q.get('wave')));
+  if (level >= 1) {
+    return { level, index: clamp(wave || 1, 1, LEVELS.waves + 1) };
+  }
+  if (wave >= 1) return fromStage(wave);
+  return { level: 1, index: 1 };
 }
