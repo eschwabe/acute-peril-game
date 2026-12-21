@@ -6,7 +6,9 @@ export class Sfx {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private lastShot = 0;
+  private music: Music | null = null;
   muted = false;
+  musicOn = true;
 
   /** Call from a user gesture (click or key press). */
   unlock(): void {
@@ -24,6 +26,21 @@ export class Sfx {
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+    if (!this.music && this.master && this.noise) {
+      this.music = new Music(this.ctx, this.master, this.noise);
+      this.music.setOn(this.musicOn);
+    }
+  }
+
+  toggleMusic(): boolean {
+    this.musicOn = !this.musicOn;
+    this.music?.setOn(this.musicOn);
+    return this.musicOn;
+  }
+
+  /** 0 = calm (menus), 1 = normal play, 2 = boss fight. */
+  setIntensity(level: number): void {
+    this.music?.setIntensity(level);
   }
 
   toggleMute(): boolean {
@@ -101,5 +118,153 @@ export class Sfx {
 
   gameOver(): void {
     [440, 330, 220, 110].forEach((f, i) => this.tone('sawtooth', f, f * 0.9, 0.22, 0.08, i * 0.16));
+  }
+}
+
+const BPM = 128;
+const STEP = 60 / BPM / 4; // sixteenth notes
+// A minor progression, as semitones above A1 (55 Hz): Am, F, C, G.
+const CHORDS = [
+  [0, 3, 7],
+  [-4, 0, 3],
+  [3, 7, 10],
+  [-2, 2, 5],
+];
+const ARP = [0, 1, 2, 1, 0, 2, 1, 2];
+
+const hz = (semi: number, base = 55) => base * 2 ** (semi / 12);
+
+/**
+ * A synthesized background loop, scheduled slightly ahead of time with the
+ * Web Audio clock so it stays in time even when frames drop.
+ */
+class Music {
+  private readonly out: GainNode;
+  private step = 0;
+  private nextTime = 0;
+  private intensity = 0;
+  private on = true;
+
+  constructor(
+    private readonly ctx: AudioContext,
+    master: GainNode,
+    private readonly noise: AudioBuffer,
+  ) {
+    this.out = ctx.createGain();
+    this.out.gain.value = 0;
+    this.out.connect(master);
+    this.nextTime = ctx.currentTime + 0.1;
+    window.setInterval(() => this.schedule(), 50);
+  }
+
+  setOn(on: boolean): void {
+    this.on = on;
+    this.fade();
+  }
+
+  setIntensity(level: number): void {
+    if (level === this.intensity) return;
+    this.intensity = level;
+    this.fade();
+  }
+
+  private fade(): void {
+    const target = this.on ? ([0.22, 0.32, 0.38][this.intensity] ?? 0.3) : 0;
+    this.out.gain.setTargetAtTime(target, this.ctx.currentTime, 0.4);
+  }
+
+  private schedule(): void {
+    if (this.ctx.state !== 'running') {
+      this.nextTime = this.ctx.currentTime + 0.1;
+      return;
+    }
+    // Don't pile up notes if the tab was asleep.
+    if (this.nextTime < this.ctx.currentTime - 0.2) this.nextTime = this.ctx.currentTime + 0.05;
+    while (this.nextTime < this.ctx.currentTime + 0.15) {
+      this.playStep(this.step, this.nextTime);
+      this.step = (this.step + 1) % 64;
+      this.nextTime += STEP;
+    }
+  }
+
+  private playStep(step: number, t: number): void {
+    const chord = CHORDS[Math.floor(step / 16) % CHORDS.length];
+    const beat = step % 16;
+    const lvl = this.intensity;
+
+    // Bass on every eighth note, root and octave.
+    if (beat % 2 === 0) {
+      const semi = chord[0] + (beat % 4 === 2 ? 12 : 0);
+      this.note('sawtooth', hz(semi), t, STEP * 1.6, 0.16, 500);
+    }
+    // Arpeggio (from intensity 1).
+    if (lvl >= 1) {
+      const semi = chord[ARP[beat % 8]] + 24;
+      this.note('square', hz(semi), t, STEP * 0.9, 0.05, 2200);
+    }
+    // Pad: the chord, held across the bar, quietly.
+    if (beat === 0) {
+      for (const semi of chord) this.note('triangle', hz(semi + 12), t, STEP * 16, 0.045, 1200);
+    }
+    // Kick on beats, hats on off-beats.
+    if (beat % 4 === 0) this.kick(t);
+    if (lvl >= 1 && beat % 2 === 1) this.hat(t, beat % 4 === 3 ? 0.06 : 0.03);
+    // Boss: a pulsing high lead an octave up.
+    if (lvl >= 2 && beat % 4 === 0) {
+      const semi = chord[(step >> 2) % 3] + 36;
+      this.note('sawtooth', hz(semi), t, STEP * 3, 0.04, 3000);
+    }
+  }
+
+  private note(
+    type: OscillatorType,
+    freq: number,
+    t: number,
+    dur: number,
+    vol: number,
+    cutoff: number,
+  ): void {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.value = freq;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = cutoff;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(filter).connect(gain).connect(this.out);
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  private kick(t: number): void {
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.frequency.setValueAtTime(140, t);
+    osc.frequency.exponentialRampToValueAtTime(40, t + 0.12);
+    gain.gain.setValueAtTime(0.35, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    osc.connect(gain).connect(this.out);
+    osc.start(t);
+    osc.stop(t + 0.2);
+  }
+
+  private hat(t: number, vol: number): void {
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 7000;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(vol, t);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+    src.connect(filter).connect(gain).connect(this.out);
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + 0.05);
   }
 }

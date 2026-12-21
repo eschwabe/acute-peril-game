@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { Boss } from './boss';
@@ -9,6 +9,7 @@ import { WarpGrid } from './grid';
 import { Input } from './input';
 import { circlesHit, clamp, dist2, rand, type Vec } from './math';
 import { Particles } from './particles';
+import { addScore, formatScores, loadScores } from './scores';
 import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
 import { planWave, type SpawnGroup, type WavePlan } from './waves';
 
@@ -37,6 +38,9 @@ export class Game {
   private readonly overlayDim = new Graphics();
   private readonly overlayTitle: Text;
   private readonly overlayBody: Text;
+  private readonly overlayGlow: Text;
+  private readonly overlayScores: Text;
+  private readonly logoShip = new Graphics();
 
   private player = new Player();
   private bullets: Bullet[] = [];
@@ -67,6 +71,7 @@ export class Game {
   private groupTimer = 0;
   private breakTimer = 0;
   private nextWave = 1;
+  private attractTimer = 0;
 
   constructor(private readonly app: Application) {
     this.input = new Input(app.canvas);
@@ -143,15 +148,40 @@ export class Game {
       style: { fontFamily: FONT, fontSize: 22, fill: COLORS.text, align: 'center', lineHeight: 34 },
     });
     this.overlayBody.anchor.set(0.5, 0);
-    this.overlay.addChild(this.overlayDim, this.overlayTitle, this.overlayBody);
+    // A blurred copy behind the title gives it a neon glow.
+    this.overlayGlow = new Text({ text: '', style: this.overlayTitle.style.clone() });
+    this.overlayGlow.anchor.set(0.5);
+    this.overlayGlow.filters = [new BlurFilter({ strength: 14, quality: 4 })];
+    this.overlayScores = new Text({
+      text: '',
+      style: { fontFamily: FONT, fontSize: 18, fill: 0x9fb0ff, align: 'center', lineHeight: 26 },
+    });
+    this.overlayScores.anchor.set(0.5, 0);
+    const r = PLAYER.radius * 2.4;
+    this.logoShip
+      .poly([r * 1.4, 0, -r, r * 0.8, -r * 0.55, 0, -r, -r * 0.8], true)
+      .fill({ color: COLORS.player, alpha: 0.15 })
+      .stroke({ width: 4, color: COLORS.player, join: 'round' });
+    const logoBloom = new AdvancedBloomFilter({
+      threshold: 0.1,
+      bloomScale: 2,
+      blur: 6,
+      quality: 4,
+    });
+    logoBloom.padding = 40;
+    this.logoShip.filters = [logoBloom];
+    this.overlay.addChild(
+      this.overlayDim,
+      this.overlayGlow,
+      this.overlayTitle,
+      this.logoShip,
+      this.overlayBody,
+      this.overlayScores,
+    );
 
     app.stage.addChild(this.world, this.hud, this.flash, this.overlay);
 
-    this.showOverlay(
-      'ACUTE PERIL',
-      'WASD to move  ·  mouse to aim  ·  hold click to fire\n' +
-        'Space or right click to bomb\nP to pause  ·  M to mute\n\nClick to start',
-    );
+    this.showTitle();
     this.updateHud();
     this.layout();
     window.addEventListener('resize', () => this.layout());
@@ -182,16 +212,62 @@ export class Game {
     this.bossBar.position.set(w / 2, 42);
     this.banner.position.set(w / 2, h / 2 - 120);
     this.overlayDim.clear().rect(0, 0, w, h).fill({ color: COLORS.background, alpha: 0.6 });
-    this.overlayTitle.position.set(w / 2, h / 2 - 80);
-    this.overlayBody.position.set(w / 2, h / 2 - 10);
+    this.overlayTitle.position.set(w / 2, h * 0.3);
+    this.overlayGlow.position.set(w / 2, h * 0.3);
+    this.logoShip.position.set(w / 2, h * 0.3 - 90);
+    this.overlayBody.position.set(w / 2, h * 0.3 + 60);
+    this.overlayScores.position.set(w / 2, h * 0.3 + 230);
     this.flash.clear().rect(0, 0, w, h).fill(0xffffff);
     this.flash.alpha = this.flashAlpha;
   }
 
-  private showOverlay(title: string, body: string): void {
+  private showOverlay(title: string, body: string, scores = '', logo = false): void {
     this.overlayTitle.text = title;
+    this.overlayGlow.text = title;
     this.overlayBody.text = body;
+    this.overlayScores.text = scores;
+    this.overlayScores.visible = scores !== '';
+    this.logoShip.visible = logo;
+    // Menus are see-through on the title screen so the attract mode shows.
+    this.overlayDim.alpha = this.state === 'title' ? 0.4 : 1;
     this.overlay.visible = true;
+  }
+
+  private showTitle(): void {
+    this.state = 'title';
+    this.hud.visible = false;
+    this.bannerTimer = 0;
+    this.banner.visible = false;
+    this.sfx.setIntensity(0);
+    this.showOverlay(
+      'ACUTE PERIL',
+      'WASD move  ·  mouse aim  ·  hold click fire\n' +
+        'Space / right click bomb  ·  P pause  ·  M mute  ·  N music\n\n' +
+        'Click to start',
+      `HIGH SCORES\n\n${formatScores(loadScores())}`,
+      true,
+    );
+  }
+
+  /** On the title screen, harmless enemies drift around behind the menu. */
+  private updateAttract(dt: number): void {
+    this.attractTimer -= dt;
+    if (this.attractTimer <= 0 && this.enemies.length < 14) {
+      this.attractTimer = 1.2;
+      const kinds: EnemyKind[] = ['drifter', 'seeker', 'dodger', 'splitter', 'orbiter'];
+      const p = this.randomSpawnPoint();
+      this.spawnEnemy(kinds[Math.floor(Math.random() * kinds.length)], p.x, p.y);
+    }
+    if (Math.random() < dt * 0.8) {
+      this.grid.impulse(rand(100, ARENA.width - 100), rand(100, ARENA.height - 100), 160, 500);
+    }
+    const ctx = {
+      player: { x: ARENA.width / 2, y: ARENA.height / 2 },
+      bullets: [],
+      time: this.time,
+    };
+    for (const e of this.enemies) e.update(dt, ctx);
+    this.logoShip.rotation = -Math.PI / 2 + Math.sin(this.time * 1.5) * 0.15;
   }
 
   private showBanner(text: string, color: number = COLORS.text): void {
@@ -203,7 +279,7 @@ export class Game {
 
   private updateHud(): void {
     this.scoreText.text = `SCORE ${this.score.toString().padStart(7, '0')}`;
-    const lives = '▲'.repeat(Math.max(0, this.lives));
+    const lives = this.lives > 5 ? `▲×${this.lives}` : '▲'.repeat(Math.max(0, this.lives));
     const bombs = '✦'.repeat(this.bombs);
     this.livesText.text = bombs ? `${bombs}   ${lives}` : lives;
     this.waveText.text = this.wave ? `WAVE ${this.wave.number}` : '';
@@ -251,14 +327,23 @@ export class Game {
     this.player.reset();
     this.player.gfx.visible = true;
     this.sfx.start();
+    this.sfx.setIntensity(1);
     this.overlay.visible = false;
+    this.hud.visible = true;
     this.state = 'playing';
     this.updateHud();
   }
 
   private pause(): void {
     this.state = 'paused';
-    this.showOverlay('PAUSED', 'Press P or click to resume');
+    this.bannerTimer = 0;
+    this.banner.visible = false;
+    this.showOverlay(
+      'PAUSED',
+      'P or click to resume  ·  Q to quit\n\n' +
+        'WASD move  ·  mouse aim  ·  hold click fire\n' +
+        'Space / right click bomb  ·  M mute  ·  N music',
+    );
   }
 
   private resume(): void {
@@ -270,10 +355,19 @@ export class Game {
     this.state = 'over';
     this.overTimer = 0;
     this.player.gfx.visible = false;
+    this.bannerTimer = 0;
     this.banner.visible = false;
     this.sfx.gameOver();
-    const reached = this.wave ? `  ·  Wave ${this.wave.number}` : '';
-    this.showOverlay('GAME OVER', `Score ${this.score}${reached}\n\nClick to play again`);
+    this.sfx.setIntensity(0);
+    const wave = this.wave?.number ?? 0;
+    const rank = addScore(this.score, wave);
+    const headline =
+      rank === 0 ? 'NEW HIGH SCORE!' : rank > 0 ? `You placed #${rank + 1}` : `Wave ${wave}`;
+    this.showOverlay(
+      'GAME OVER',
+      `Score ${this.score}\n${headline}\n\nClick to play again  ·  Esc for title`,
+      `HIGH SCORES\n\n${formatScores(loadScores(), rank)}`,
+    );
   }
 
   private tick(dt: number): void {
@@ -282,17 +376,37 @@ export class Game {
     const pauseKey = input.justPressed('KeyP') || input.justPressed('Escape');
     if (input.clicked || input.anyKeyPressed) this.sfx.unlock();
     if (input.justPressed('KeyM')) this.sfx.toggleMute();
+    if (input.justPressed('KeyN')) this.sfx.toggleMusic();
 
     switch (this.state) {
       case 'title':
-        if (input.clicked || input.justPressed('Space') || input.justPressed('Enter')) this.start();
+        if (input.clicked || input.justPressed('Space') || input.justPressed('Enter')) {
+          this.start();
+          break;
+        }
+        this.updateAttract(dt);
         break;
       case 'paused':
-        if (pauseKey || input.clicked) this.resume();
+        if (input.justPressed('KeyQ')) {
+          this.clearEntities();
+          this.player.gfx.visible = false;
+          this.wave = null;
+          this.updateHud();
+          this.showTitle();
+        } else if (pauseKey || input.clicked) {
+          this.resume();
+        }
         break;
       case 'over':
         // Short delay so a held fire button doesn't restart instantly.
         this.overTimer += dt;
+        if (this.overTimer > 0.8 && input.justPressed('Escape')) {
+          this.clearEntities();
+          this.wave = null;
+          this.updateHud();
+          this.showTitle();
+          break;
+        }
         if (
           this.overTimer > 0.8 &&
           (input.clicked || input.justPressed('Space') || input.justPressed('Enter'))
@@ -503,6 +617,7 @@ export class Game {
 
   private spawnBoss(waveNumber: number): void {
     this.boss = new Boss(Math.floor(waveNumber / WAVES.bossEvery));
+    this.sfx.setIntensity(2);
     this.enemyLayer.addChild(this.boss.gfx);
     this.shake(0.4);
   }
@@ -650,6 +765,7 @@ export class Game {
     this.sfx.explode(true);
     this.boss?.gfx.destroy({ children: true });
     this.boss = null;
+    this.sfx.setIntensity(1);
     for (const s of this.shots) s.gfx.destroy();
     this.shots = [];
     this.lives += 1;

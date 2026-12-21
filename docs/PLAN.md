@@ -26,7 +26,7 @@ ends with a playable build.
 - Power-ups.
 - A boss built from several shapes.
 
-## Step 4: Ship it
+## Step 4: Ship it (done)
 
 - Title, pause, and game-over screens.
 - High score saved in the browser.
