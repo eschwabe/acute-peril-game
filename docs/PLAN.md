@@ -63,7 +63,7 @@ ends with a playable build.
 | Player | Triangle |
 | Enemies | Geometric shapes; bosses are combinations of shapes |
 
-## Levels with a progress meter (in review)
+## Levels with a progress meter (done)
 
 - Numbered levels replace the endless wave count. Each level is 4 waves and
   then a boss fight with the Hexarch.
