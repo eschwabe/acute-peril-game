@@ -46,41 +46,76 @@ Each enemy is a basic shape, or for harder enemies a combination of shapes.
 Enemies fade in and are harmless while spawning, so the player always has a
 moment to react.
 
-| Enemy | Shape | Color | Behavior | First wave |
+| Enemy | Shape | Color | Behavior | First appears |
 | --- | --- | --- | --- | --- |
-| Drifter | Square | Magenta | Wanders and bounces off walls | 1 |
-| Seeker | Diamond | Cyan | Homes in on the player | 2 |
-| Dodger | Hexagon | Green | Chases, and sidesteps bullets heading for it | 3 |
-| Lancer | Long spike | Red | Aims (flashing), then dashes in a straight line; takes 2 hits | 4 |
-| Splitter | Pentagon | Orange | Slow and tough (3 hits); bursts into 3 Mites | 6 |
+| Drifter | Square | Magenta | Wanders and bounces off walls | Level 1 |
+| Seeker | Diamond | Cyan | Homes in on the player | Level 1, wave 2 |
+| Dodger | Hexagon | Green | Chases, and sidesteps bullets heading for it | Level 2 |
+| Lancer | Long spike | Red | Aims (flashing), then dashes in a straight line; takes 2 hits | Level 2, wave 3 |
+| Splitter | Pentagon | Orange | Slow and tough (3 hits); bursts into 3 Mites | Level 3 |
 | Mite | Small circle | Gold | Fast, wobbly chaser spawned by Splitters | - |
-| Orbiter | Circle with a bar | Violet | Circles the player in a slowly tightening ring | 7 |
+| Orbiter | Circle with a bar | Violet | Circles the player in a slowly tightening ring | Level 4 |
 
 ## Boss: the Hexarch
 
-Every 5th wave is a boss wave. The Hexarch is a hexagon core ringed by six
-orbiting square shields. The core can't be damaged until every shield is
-destroyed. It fires rings of orbs, aimed three-shot bursts, and summons
-Seekers. Once exposed it moves, spins and fires faster. Each later boss has
-more health. Defeating it awards points, an extra life and two power-ups. A
-health bar at the top of the screen tracks it.
+Every level ends with the Hexarch, a hexagon core ringed by six orbiting
+square shields. The core can't be damaged until every shield is destroyed. It
+fires rings of orbs, aimed bursts, and summons minions. Once exposed it
+moves, spins and fires faster.
 
-## Waves and difficulty
+Each level's Hexarch is tougher, and is named HEXARCH, HEXARCH MK II, MK III
+and so on:
 
-- Each wave has a budget that grows with the wave number. Enemies cost budget
-  by toughness, and are spawned in groups using formations: scattered, the
-  four corners, a ring around the player, or a line along the far edge.
+- More health on the core and shields.
+- Its attacks come quicker (about 12% per level, up to 60%), and its orb
+  rings get denser (14 orbs, plus 2 per level, up to 22; 6 more once exposed).
+- From level 3 the aimed burst is a five-shot fan instead of three.
+- It summons Seekers; from level 3 also Dodgers, and from level 5 Lancers.
+
+Defeating it destroys its remaining minions and awards points, an extra life
+and two power-ups. During the fight the level meter becomes its health bar.
+
+## Levels and difficulty
+
+- The game is a series of numbered levels. Each level is 4 waves and then a
+  boss fight. A "LEVEL N" banner with the level's name opens each level.
+- Five levels are authored, each bringing in new enemies: First Contact
+  (Drifters, Seekers), Crossfire (Dodgers, Lancers), Fracture (Splitters),
+  Orbit (Orbiters) and Acute Peril (everything). Enemies move 5% faster in
+  level 3, 10% in level 4 and 15% in level 5.
+- After level 5 the game keeps going with "Overdrive" levels: every enemy,
+  bigger waves, and 4% more enemy speed per level (up to 40%).
+- Each wave has a budget that grows through the run. Enemies cost budget by
+  toughness, and are spawned in groups using formations: scattered, the four
+  corners, a ring around the player, or a line along the far edge.
 - A new enemy type is introduced with its own group in the wave it unlocks.
 - Groups arrive faster in later waves.
 - A wave ends when its last group has spawned and at most two enemies remain
   (or after 40 seconds), followed by a short break and a "WAVE N" banner.
-- For testing, add `?wave=N` to the URL to start at wave N.
+- Beating the boss gives a "LEVEL N CLEAR" moment: a short pause, a score
+  bonus of 2000 times the level, and a spare bomb. Then the next level starts.
+- For testing, add `?level=N` to the URL to start at level N, and
+  `&wave=K` to start at wave K of it (wave 5 is the boss). The older
+  `?wave=N` still works: it counts waves and boss fights across levels, so
+  `?wave=10` is level 2's boss.
+
+## Progress meter
+
+A thin neon bar under the HUD, centered, above the arena so it never covers
+play. It has one segment per wave, and each segment fills as that wave's
+enemies are destroyed (Mites and boss minions don't count). A finished wave
+always shows as a full segment. A boss hexagon sits at the end and pulses
+once the last wave is under way. During the boss fight the bar becomes the
+boss's health: orange while shields remain, pink once the core is exposed.
+When the level is clear it flashes gold. The text above it shows the level
+and wave, for example "LEVEL 2 · WAVE 3/4", or the boss's name.
 
 ## Scoring
 
 - Each enemy type has a point value; tougher enemies are worth more.
-- Boss shields are worth 250 each and the boss core 5000 times the boss level.
-- The top 5 scores (with wave reached and date) are saved in the browser's
+- Boss shields are worth 250 each and the boss core 5000 times the level.
+- Clearing a level adds 2000 times the level.
+- The top 5 scores (with level reached and date) are saved in the browser's
   localStorage and shown on the title and game-over screens. A new entry is
   highlighted, and a new best gets a "NEW HIGH SCORE!" callout.
 
@@ -94,8 +129,8 @@ health bar at the top of the screen tracks it.
 
 ## Power-ups
 
-Enemies have a small chance to drop a power-up, and every third wave leaves
-one in the middle of the arena. Pickups blink and vanish after 9 seconds.
+Enemies have a small chance to drop a power-up, and the second wave of each
+level leaves one in the middle of the arena. Pickups blink and vanish after 9 seconds.
 
 | Power-up | Icon | Effect |
 | --- | --- | --- |
