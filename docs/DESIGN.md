@@ -24,7 +24,10 @@ static page on a personal website.
 | Left mouse button (hold) | Fire |
 | P or Esc | Pause |
 | Space or right click | Bomb (clears the screen) |
-| M | Mute sound |
+| M | Mute all sound |
+| N | Music on or off |
+| Q (while paused) | Quit to the title screen |
+| Esc (game over) | Back to the title screen |
 
 Gamepad and touch support are possible later additions, not part of version 1.
 
@@ -77,7 +80,17 @@ health bar at the top of the screen tracks it.
 
 - Each enemy type has a point value; tougher enemies are worth more.
 - Boss shields are worth 250 each and the boss core 5000 times the boss level.
-- Step 4 adds a high score saved in the browser.
+- The top 5 scores (with wave reached and date) are saved in the browser's
+  localStorage and shown on the title and game-over screens. A new entry is
+  highlighted, and a new best gets a "NEW HIGH SCORE!" callout.
+
+## Screens
+
+- **Title:** a glowing logo with the triangle ship, controls, and the high
+  score table, over a live "attract mode" arena with harmless drifting enemies.
+- **Pause:** controls reminder, resume or quit to title. The game also pauses
+  when the tab is hidden.
+- **Game over:** final score, placement, and the high score table.
 
 ## Power-ups
 
@@ -105,7 +118,9 @@ one in the middle of the arena. Pickups blink and vanish after 9 seconds.
 - Sound effects generated in the browser with the Web Audio API (shots,
   explosions, spawns, start and game-over jingles), so the game ships with no
   audio files.
-- Music (step 4): either one small audio file or a generated synth loop.
+- Music is a synthesized loop (128 BPM, A minor: bass, arpeggio, pad, kick
+  and hats) scheduled on the Web Audio clock, so there are still no audio
+  files. It gets busier during play and adds a lead line during boss fights.
 
 ## Tech
 

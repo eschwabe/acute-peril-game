@@ -24,7 +24,9 @@ Then open the URL Vite prints (usually http://localhost:5173).
 - **Hold left click**: fire
 - **Space** or **right click**: bomb
 - **P** or **Esc**: pause
-- **M**: mute
+- **M**: mute all sound
+- **N**: music on or off
+- **Q** (while paused): quit to the title screen
 
 ## Build for the web
 
@@ -32,9 +34,35 @@ Then open the URL Vite prints (usually http://localhost:5173).
 npm run build
 ```
 
-This writes a static site to `dist/`. Upload the contents of that folder to
-any web host or any subfolder of your website; paths are relative, so it
-works anywhere. `npm run preview` serves the build locally to check it.
+This writes a static site to `dist/`: an `index.html` plus an `assets/`
+folder. There is no server code, and every path is relative, so the folder
+works from any location on any static host. `npm run preview` serves the
+build locally so you can check it first.
+
+### Put it on your website
+
+1. Run `npm run build`.
+2. Upload the **contents** of `dist/` to a folder on your site, for example
+   `https://example.com/games/acute-peril/`. Keep `index.html` and `assets/`
+   side by side.
+3. Visit that URL. That's it.
+
+To show the game inside another page, embed it with an iframe:
+
+```html
+<iframe src="/games/acute-peril/" width="1280" height="800" style="border: 0; max-width: 100%; aspect-ratio: 16 / 10" allow="autoplay; fullscreen" title="Acute Peril"></iframe>
+```
+
+Notes:
+
+- Sound starts after the first click, because browsers block audio until
+  the player interacts with the page.
+- High scores are stored in the player's browser (localStorage), per site.
+- The game needs WebGL, which every current desktop browser supports. It
+  is built for mouse and keyboard; touch controls are on the future list.
+- Any static host works, including GitHub Pages, Netlify, Cloudflare Pages
+  or plain shared hosting.
+- Add `?wave=N` to the URL to jump to a later wave when testing.
 
 ## Docs
 
