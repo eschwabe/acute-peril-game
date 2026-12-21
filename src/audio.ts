@@ -51,7 +51,13 @@ export class Sfx {
 
   /** Unlock audio from real user gestures anywhere on the page. */
   listenForGestures(): void {
-    const unlock = () => this.unlock();
+    const unlock = (e: Event) => {
+      // A touch only counts as a user gesture when it ends (touchend or
+      // pointerup), and iOS needs touchend in particular, so skip touch
+      // pointerdown rather than create the context too early.
+      if (e.type === 'pointerdown' && (e as PointerEvent).pointerType === 'touch') return;
+      this.unlock();
+    };
     for (const type of ['pointerdown', 'pointerup', 'click', 'keydown', 'touchend']) {
       window.addEventListener(type, unlock, { capture: true });
     }

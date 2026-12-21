@@ -10,6 +10,8 @@ import { Input } from './input';
 import { circlesHit, clamp, dist2, rand, type Vec } from './math';
 import { Particles } from './particles';
 import { addScore, formatScores, loadScores } from './scores';
+import { TouchControls } from './touch';
+import { safeArea, type Insets } from './viewport';
 import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
 import { planWave, type SpawnGroup, type WavePlan } from './waves';
 
@@ -19,6 +21,7 @@ const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 export class Game {
   private readonly input: Input;
+  private readonly touch: TouchControls;
   private readonly world = new Container();
   private readonly grid = new WarpGrid();
   private readonly particles: Particles;
@@ -36,6 +39,8 @@ export class Game {
   private readonly flash = new Graphics();
   private readonly overlay = new Container();
   private readonly overlayDim = new Graphics();
+  /** Overlay text and logo, scaled as one block to fit small screens. */
+  private readonly overlayContent = new Container();
   private readonly overlayTitle: Text;
   private readonly overlayBody: Text;
   private readonly overlayGlow: Text;
@@ -63,6 +68,9 @@ export class Game {
   private trailTimer = 0;
   private bannerTimer = 0;
   private flashAlpha = 0;
+  /** In portrait the arena is turned 90 degrees so it fills the screen. */
+  private rotated = false;
+  private overlayLogo = false;
 
   // Waves.
   private wave: WavePlan | null = null;
@@ -75,6 +83,13 @@ export class Game {
 
   constructor(private readonly app: Application) {
     this.input = new Input(app.canvas);
+    this.touch = new TouchControls(app.canvas);
+    this.touch.onActiveChange = () => {
+      // Swap the on-screen help between keyboard and touch wording.
+      if (this.state === 'title') this.showTitle();
+      else if (this.state === 'paused') this.pause();
+      this.layout();
+    };
     this.sfx.listenForGestures();
 
     this.particles = new Particles(app.renderer);
@@ -171,21 +186,24 @@ export class Game {
     });
     logoBloom.padding = 40;
     this.logoShip.filters = [logoBloom];
-    this.overlay.addChild(
-      this.overlayDim,
+    this.overlayContent.addChild(
       this.overlayGlow,
       this.overlayTitle,
       this.logoShip,
       this.overlayBody,
       this.overlayScores,
     );
+    this.overlay.addChild(this.overlayDim, this.overlayContent);
 
-    app.stage.addChild(this.world, this.hud, this.flash, this.overlay);
+    app.stage.addChild(this.world, this.hud, this.flash, this.overlay, this.touch.view);
 
     this.showTitle();
     this.updateHud();
     this.layout();
-    window.addEventListener('resize', () => this.layout());
+    // Pixi resizes the canvas on the next animation frame after a window
+    // resize, so lay out when the renderer itself resizes.
+    app.renderer.on('resize', () => this.layout());
+    window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 300));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden && this.state === 'playing') this.pause();
     });
@@ -197,29 +215,110 @@ export class Game {
   private layout(): void {
     const w = this.app.screen.width;
     const h = this.app.screen.height;
-    const top = 56;
-    const pad = 16;
-    const scale = Math.min((w - pad * 2) / ARENA.width, (h - top - pad) / ARENA.height);
+    const safe: Insets = safeArea();
+    const touch = this.touch.active;
+    this.touch.layout(w, h, safe);
+
+    // HUD text shrinks on small screens (down to 60%) but never grows.
+    const hs = clamp(Math.min(w / 760, h / 700), 0.6, 1);
+    const pad = (touch ? 8 : 16) * Math.max(hs, 0.75);
+    const availW = w - safe.left - safe.right - pad * 2;
+    const fitFlat = Math.min(availW / ARENA.width, (h - 56 * hs - pad) / ARENA.height);
+    const fitTurned = Math.min(availW / ARENA.height, (h - 80 * hs - pad) / ARENA.width);
+    // Turn the arena on its side when that makes it noticeably bigger.
+    const rotated = fitTurned > fitFlat * 1.1;
+    if (rotated !== this.rotated && this.state === 'playing' && touch) this.pause();
+    this.rotated = rotated;
+    // Narrow screens put the power-up line under the score.
+    const narrow = rotated || w < 700;
+
+    // In portrait with touch, the HUD sits under the touch buttons.
+    const hudTop = touch && narrow ? this.touch.topButtonsBottom + 8 : safe.top + 16 * hs;
+    const top = hudTop + (narrow ? 66 : 40) * hs;
+    const bottom = h - safe.bottom - pad;
+    const viewW = rotated ? ARENA.height : ARENA.width;
+    const viewH = rotated ? ARENA.width : ARENA.height;
+    const scale = Math.min(availW / viewW, (bottom - top) / viewH);
+    const left = safe.left + pad + (availW - viewW * scale) / 2;
+    // With touch in portrait, keep the arena up top and leave the bottom for thumbs.
+    const y = touch && rotated ? top : top + (bottom - top - viewH * scale) / 2;
     this.world.scale.set(scale);
-    this.worldX = (w - ARENA.width * scale) / 2;
-    this.worldY = top + (h - top - pad - ARENA.height * scale) / 2;
+    this.world.rotation = rotated ? Math.PI / 2 : 0;
+    // Rotating by 90 degrees swings the arena's origin to its top-right corner.
+    this.worldX = rotated ? left + viewW * scale : left;
+    this.worldY = y;
     this.world.position.set(this.worldX, this.worldY);
-    const left = this.world.x;
-    const right = this.world.x + ARENA.width * scale;
-    this.scoreText.position.set(left, 16);
-    this.powerText.position.set(left + 230, 21);
-    this.waveText.position.set(w / 2, 12);
-    this.livesText.position.set(right, 16);
-    this.bossBar.position.set(w / 2, 42);
-    this.banner.position.set(w / 2, h / 2 - 120);
+    // The HUD lines up with the arena, or with the screen edges when narrow,
+    // and keeps clear of the touch buttons in the top-right corner.
+    const hudLeft = narrow ? safe.left + pad : left;
+    let hudRight = narrow ? w - safe.right - pad : left + viewW * scale;
+    if (touch && !narrow) hudRight = Math.min(hudRight, this.touch.topButtonsLeft - 12);
+
+    for (const t of [this.scoreText, this.powerText, this.waveText, this.livesText]) {
+      t.scale.set(hs);
+    }
+    this.scoreText.position.set(hudLeft, hudTop);
+    if (narrow) this.powerText.position.set(hudLeft, hudTop + 30 * hs);
+    else this.powerText.position.set(hudLeft + 230 * hs, hudTop + 5 * hs);
+    this.waveText.position.set(narrow ? (hudLeft + hudRight) / 2 : w / 2, hudTop - 4 * hs);
+    this.livesText.position.set(hudRight, hudTop);
+    this.bossBar.position.set(w / 2, hudTop + (narrow ? 56 : 26) * hs);
+    this.banner.position.set(w / 2, y + (viewH * scale) / 2 - Math.min(120, viewH * scale * 0.2));
+    this.fitBanner();
     this.overlayDim.clear().rect(0, 0, w, h).fill({ color: COLORS.background, alpha: 0.6 });
-    this.overlayTitle.position.set(w / 2, h * 0.3);
-    this.overlayGlow.position.set(w / 2, h * 0.3);
-    this.logoShip.position.set(w / 2, h * 0.3 - 90);
-    this.overlayBody.position.set(w / 2, h * 0.3 + 60);
-    this.overlayScores.position.set(w / 2, h * 0.3 + 230);
+    this.layoutOverlay();
     this.flash.clear().rect(0, 0, w, h).fill(0xffffff);
     this.flash.alpha = this.flashAlpha;
+  }
+
+  /** Place the menu text block, shrinking it to fit small screens. */
+  private layoutOverlay(): void {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const safe = safeArea();
+    // Lay out in unscaled coordinates around x = 0, title at y = 0.
+    this.overlayTitle.position.set(0, 0);
+    this.overlayGlow.position.set(0, 0);
+    this.logoShip.position.set(0, -90);
+    this.overlayBody.position.set(0, 60);
+    this.overlayScores.position.set(0, 60 + Math.max(170, this.overlayBody.height + 20));
+    const c = this.overlayContent;
+    c.scale.set(1);
+    const b = c.getLocalBounds();
+    // The logo rocks back and forth, so allow for its full swing.
+    const top = this.overlayLogo ? Math.min(b.minY, -150) : b.minY;
+    const bw = b.maxX - b.minX;
+    const bh = b.maxY - top;
+    const margin = 12;
+    const availW = w - safe.left - safe.right - margin * 2;
+    const availH = h - safe.top - safe.bottom - margin * 2;
+    const k = Math.min(1, availW / bw, availH / bh);
+    c.scale.set(k);
+    const cx = safe.left + margin + availW / 2;
+    // Keep the original spot (title 30% down) when it fits; otherwise centre.
+    let titleY = h * 0.3;
+    if (k < 1 || titleY + top < safe.top || titleY + b.maxY > h - safe.bottom) {
+      titleY = safe.top + margin + (availH - bh * k) / 2 - top * k;
+    }
+    c.position.set(cx, titleY);
+  }
+
+  /** Shrink the banner so long messages fit narrow screens. */
+  private fitBanner(): void {
+    const w = this.app.screen.width;
+    this.banner.scale.set(1);
+    this.banner.scale.set(Math.min(1, (w * 0.92) / Math.max(1, this.banner.width)));
+  }
+
+  /** The controls line for menus: keyboard and mouse, or touch. */
+  private controlsHelp(): string {
+    if (this.touch.active) {
+      return 'Left thumb  move\nRight thumb  aim + fire\n✦ button  bomb';
+    }
+    return (
+      'WASD move  ·  mouse aim  ·  hold click fire\n' +
+      'Space / right click bomb  ·  P pause  ·  M mute  ·  N music'
+    );
   }
 
   private showOverlay(title: string, body: string, scores = '', logo = false): void {
@@ -229,9 +328,11 @@ export class Game {
     this.overlayScores.text = scores;
     this.overlayScores.visible = scores !== '';
     this.logoShip.visible = logo;
+    this.overlayLogo = logo;
     // Menus are see-through on the title screen so the attract mode shows.
     this.overlayDim.alpha = this.state === 'title' ? 0.4 : 1;
     this.overlay.visible = true;
+    this.layoutOverlay();
   }
 
   private showTitle(): void {
@@ -242,9 +343,7 @@ export class Game {
     this.sfx.setIntensity(0);
     this.showOverlay(
       'ACUTE PERIL',
-      'WASD move  ·  mouse aim  ·  hold click fire\n' +
-        'Space / right click bomb  ·  P pause  ·  M mute  ·  N music\n\n' +
-        'Click to start',
+      `${this.controlsHelp()}\n\n${this.touch.active ? 'Tap' : 'Click'} to start`,
       `HIGH SCORES\n\n${formatScores(loadScores())}`,
       true,
     );
@@ -276,6 +375,7 @@ export class Game {
     this.banner.style.fill = color;
     this.banner.visible = true;
     this.bannerTimer = 2;
+    this.fitBanner();
   }
 
   private updateHud(): void {
@@ -341,9 +441,11 @@ export class Game {
     this.banner.visible = false;
     this.showOverlay(
       'PAUSED',
-      'P or click to resume  ·  Q to quit\n\n' +
-        'WASD move  ·  mouse aim  ·  hold click fire\n' +
-        'Space / right click bomb  ·  M mute  ·  N music',
+      this.touch.active
+        ? `Tap to resume\n\n${this.controlsHelp()}`
+        : 'P or click to resume  ·  Q to quit\n\n' +
+            'WASD move  ·  mouse aim  ·  hold click fire\n' +
+            'Space / right click bomb  ·  M mute  ·  N music',
     );
   }
 
@@ -366,7 +468,8 @@ export class Game {
       rank === 0 ? 'NEW HIGH SCORE!' : rank > 0 ? `You placed #${rank + 1}` : `Wave ${wave}`;
     this.showOverlay(
       'GAME OVER',
-      `Score ${this.score}\n${headline}\n\nClick to play again  ·  Esc for title`,
+      `Score ${this.score}\n${headline}\n\n` +
+        (this.touch.active ? 'Tap to play again' : 'Click to play again  ·  Esc for title'),
       `HIGH SCORES\n\n${formatScores(loadScores(), rank)}`,
     );
   }
@@ -374,27 +477,31 @@ export class Game {
   private tick(dt: number): void {
     this.time += dt;
     const input = this.input;
-    const pauseKey = input.justPressed('KeyP') || input.justPressed('Escape');
+    const touch = this.touch;
+    const pauseKey =
+      input.justPressed('KeyP') || input.justPressed('Escape') || touch.justPressed('pause');
+    // A click, or a tap that didn't land on a stick or button.
+    const tap = input.clicked || touch.tapped;
     if (input.clicked || input.anyKeyPressed) this.sfx.unlock();
-    if (input.justPressed('KeyM')) this.sfx.toggleMute();
-    if (input.justPressed('KeyN')) this.sfx.toggleMusic();
+    if (input.justPressed('KeyM') || touch.justPressed('mute')) this.sfx.toggleMute();
+    if (input.justPressed('KeyN') || touch.justPressed('music')) this.sfx.toggleMusic();
 
     switch (this.state) {
       case 'title':
-        if (input.clicked || input.justPressed('Space') || input.justPressed('Enter')) {
+        if (tap || input.justPressed('Space') || input.justPressed('Enter')) {
           this.start();
           break;
         }
         this.updateAttract(dt);
         break;
       case 'paused':
-        if (input.justPressed('KeyQ')) {
+        if (input.justPressed('KeyQ') || touch.justPressed('quit')) {
           this.clearEntities();
           this.player.gfx.visible = false;
           this.wave = null;
           this.updateHud();
           this.showTitle();
-        } else if (pauseKey || input.clicked) {
+        } else if (pauseKey || tap) {
           this.resume();
         }
         break;
@@ -410,7 +517,7 @@ export class Game {
         }
         if (
           this.overTimer > 0.8 &&
-          (input.clicked || input.justPressed('Space') || input.justPressed('Enter'))
+          (tap || input.justPressed('Space') || input.justPressed('Enter'))
         ) {
           this.start();
         }
@@ -440,31 +547,51 @@ export class Game {
     this.grid.draw();
     this.applyShake();
     this.player.sync(this.time);
+    this.syncTouch();
     input.endFrame();
+    touch.endFrame();
   }
 
   private updatePlaying(dt: number): void {
     const input = this.input;
 
-    const mx =
+    const touch = this.touch;
+    // Movement in screen directions: keys plus the touch stick.
+    let sx =
       (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) -
       (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0);
-    const my =
+    let sy =
       (input.down('KeyS') || input.down('ArrowDown') ? 1 : 0) -
       (input.down('KeyW') || input.down('ArrowUp') ? 1 : 0);
-    const aim = this.world.toLocal({ x: input.mouseX, y: input.mouseY });
-    this.player.update(dt, mx, my, aim);
+    sx += touch.moveX;
+    sy += touch.moveY;
+    const move = this.screenToArena(sx, sy);
+    const p = this.player;
+    let aim: Vec;
+    if (!touch.active) {
+      aim = this.world.toLocal({ x: input.mouseX, y: input.mouseY });
+    } else {
+      // Aim stick first; otherwise face the way the move stick points;
+      // otherwise keep the current heading.
+      let dir = { x: Math.cos(p.angle), y: Math.sin(p.angle) };
+      if (touch.aiming) dir = this.screenToArena(touch.aimX, touch.aimY);
+      else if (touch.moveX || touch.moveY) dir = move;
+      aim = { x: p.x + dir.x * 100, y: p.y + dir.y * 100 };
+    }
+    this.player.update(dt, move.x, move.y, aim);
     this.shipTrail(dt);
 
     this.powers.spread = Math.max(0, this.powers.spread - dt);
     this.powers.rapid = Math.max(0, this.powers.rapid - dt);
 
     this.fireCooldown -= dt;
-    if (input.mouseDown && this.fireCooldown <= 0) {
+    if ((input.mouseDown || touch.firing) && this.fireCooldown <= 0) {
       this.fireCooldown = this.powers.rapid > 0 ? POWERUP.rapidInterval : BULLET.fireInterval;
       this.fire();
     }
-    if ((input.justPressed('Space') || input.rightClicked) && this.bombs > 0) this.bomb();
+    const bombPressed =
+      input.justPressed('Space') || input.rightClicked || touch.justPressed('bomb');
+    if (bombPressed && this.bombs > 0) this.bomb();
 
     this.bullets = this.bullets.filter((b) => {
       if (b.update(dt)) return true;
@@ -498,6 +625,26 @@ export class Game {
     });
     this.handleCollisions();
     this.updateHud();
+  }
+
+  /** Turn a direction on screen into a direction in the (maybe rotated) arena. */
+  private screenToArena(x: number, y: number): Vec {
+    // The arena is turned 90 degrees clockwise in portrait, so undo that.
+    return this.rotated ? { x: y, y: -x } : { x, y };
+  }
+
+  /** Show the touch buttons that make sense for the current screen. */
+  private syncTouch(): void {
+    const t = this.touch;
+    if (!t.active) return;
+    const playing = this.state === 'playing';
+    t.sticksEnabled = playing;
+    t.setButton('pause', playing || this.state === 'paused', true);
+    t.setButton('mute', true, !this.sfx.muted);
+    t.setButton('music', true, this.sfx.musicOn);
+    t.setButton('bomb', playing, this.bombs > 0, this.bombs);
+    t.setButton('quit', this.state === 'paused');
+    t.draw(this.time);
   }
 
   // ---------------------------------------------------------------- waves

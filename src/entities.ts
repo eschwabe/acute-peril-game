@@ -41,7 +41,8 @@ export class Player {
   }
 
   update(dt: number, moveX: number, moveY: number, aim: Vec): void {
-    const len = Math.hypot(moveX, moveY) || 1;
+    // Full-strength diagonals for keys; analog sticks keep their partial push.
+    const len = Math.max(1, Math.hypot(moveX, moveY));
     this.vx += (moveX / len) * PLAYER.accel * dt;
     this.vy += (moveY / len) * PLAYER.accel * dt;
     const damping = Math.exp(-PLAYER.drag * dt);
