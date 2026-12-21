@@ -1,4 +1,5 @@
-// Keyboard and mouse state, read once per frame by the game.
+// Keyboard and mouse state, read once per frame by the game. Touch input is
+// handled separately by TouchControls (touch.ts).
 
 export class Input {
   private keys = new Set<string>();
@@ -23,10 +24,12 @@ export class Input {
       this.mouseDown = false;
     });
     target.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') return;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
     });
     target.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
       if (e.button === 0) {
@@ -37,6 +40,7 @@ export class Input {
       }
     });
     window.addEventListener('pointerup', (e) => {
+      if (e.pointerType === 'touch') return;
       if (e.button === 0) this.mouseDown = false;
     });
     target.addEventListener('contextmenu', (e) => e.preventDefault());

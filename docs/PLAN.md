@@ -33,6 +33,24 @@ ends with a playable build.
 - Optional music.
 - A production build ready to drop onto the website, with hosting notes.
 
+## Step 5: Mobile support (in review)
+
+- Touch twin-stick controls: the left half of the screen is a floating move
+  stick and the right half a floating aim stick that fires while held. Each
+  stick appears where the thumb lands, works with multi-touch, and is drawn as
+  a neon ring.
+- Touch buttons for bomb, pause, mute and music, plus a quit button on the
+  pause screen. Title, pause and game-over screens start or resume with a tap.
+- Touch controls only appear on phones and tablets or after the first touch,
+  so desktop keyboard and mouse play is unchanged.
+- The canvas fills the screen in portrait and landscape, follows resizes and
+  orientation changes, and stays clear of the notch and home indicator. In
+  portrait the arena turns on its side so it fills the screen.
+- HUD, menus and banners shrink to fit small screens.
+- No page scrolling, pinch or double-tap zoom, text selection or long-press
+  menus.
+- Sound starts on the first tap on iOS Safari and Android Chrome.
+
 ## Decisions so far
 
 | Decision | Choice |
@@ -45,7 +63,7 @@ ends with a playable build.
 | Player | Triangle |
 | Enemies | Geometric shapes; bosses are combinations of shapes |
 
-## Levels with a progress meter (in review)
+## Levels with a progress meter (done)
 
 - Numbered levels replace the endless wave count. Each level is 4 waves and
   then a boss fight with the Hexarch.
