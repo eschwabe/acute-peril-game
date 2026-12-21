@@ -1,12 +1,16 @@
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
-import { ARENA, BULLET, COLORS, ENEMY, FX, PLAYER, SPAWN } from './config';
-import { Bullet, Enemy, Player, type EnemyKind } from './entities';
+import { Boss } from './boss';
+import { ARENA, BOMB, BULLET, COLORS, ENEMY, FX, PLAYER, POWERUP, WAVES } from './config';
+import { Enemy, type EnemyKind } from './enemies';
+import { Bullet, EnemyShot, Player } from './entities';
 import { WarpGrid } from './grid';
 import { Input } from './input';
+import { circlesHit, clamp, dist2, rand, type Vec } from './math';
 import { Particles } from './particles';
-import { circlesHit, dist2, rand } from './math';
+import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
+import { planWave, type SpawnGroup, type WavePlan } from './waves';
 
 type State = 'title' | 'playing' | 'paused' | 'over';
 
@@ -20,9 +24,15 @@ export class Game {
   private readonly sfx = new Sfx();
   private readonly enemyLayer = new Container();
   private readonly bulletLayer = new Container();
+  private readonly pickupLayer = new Container();
   private readonly hud = new Container();
   private readonly scoreText: Text;
+  private readonly powerText: Text;
+  private readonly waveText: Text;
   private readonly livesText: Text;
+  private readonly bossBar = new Graphics();
+  private readonly banner: Text;
+  private readonly flash = new Graphics();
   private readonly overlay = new Container();
   private readonly overlayDim = new Graphics();
   private readonly overlayTitle: Text;
@@ -30,21 +40,33 @@ export class Game {
 
   private player = new Player();
   private bullets: Bullet[] = [];
+  private shots: EnemyShot[] = [];
   private enemies: Enemy[] = [];
+  private pickups: PowerUp[] = [];
+  private boss: Boss | null = null;
 
   private state: State = 'title';
   private score = 0;
   private lives = PLAYER.lives;
+  private bombs = BOMB.start;
+  private powers = { spread: 0, rapid: 0 };
   private time = 0;
-  private elapsed = 0;
   private fireCooldown = 0;
-  private spawnTimer = 0;
-  private spawnInterval = SPAWN.startInterval;
   private overTimer = 0;
   private trauma = 0;
   private worldX = 0;
   private worldY = 0;
   private trailTimer = 0;
+  private bannerTimer = 0;
+  private flashAlpha = 0;
+
+  // Waves.
+  private wave: WavePlan | null = null;
+  private waveTime = 0;
+  private groupIndex = 0;
+  private groupTimer = 0;
+  private breakTimer = 0;
+  private nextWave = 1;
 
   constructor(private readonly app: Application) {
     this.input = new Input(app.canvas);
@@ -55,6 +77,7 @@ export class Game {
     const glowLayer = new Container();
     glowLayer.addChild(
       this.particles.container,
+      this.pickupLayer,
       this.enemyLayer,
       this.bulletLayer,
       this.player.gfx,
@@ -77,9 +100,31 @@ export class Game {
 
     const hudStyle = new TextStyle({ fontFamily: FONT, fontSize: 22, fill: COLORS.text });
     this.scoreText = new Text({ text: '', style: hudStyle });
+    this.powerText = new Text({ text: '', style: { ...hudStyle, fontSize: 16 } });
+    this.waveText = new Text({ text: '', style: hudStyle });
+    this.waveText.anchor.set(0.5, 0);
     this.livesText = new Text({ text: '', style: hudStyle });
     this.livesText.anchor.set(1, 0);
-    this.hud.addChild(this.scoreText, this.livesText);
+    this.banner = new Text({
+      text: '',
+      style: {
+        fontFamily: FONT,
+        fontSize: 48,
+        fontWeight: 'bold',
+        fill: COLORS.text,
+        letterSpacing: 6,
+      },
+    });
+    this.banner.anchor.set(0.5);
+    this.banner.visible = false;
+    this.hud.addChild(
+      this.scoreText,
+      this.powerText,
+      this.waveText,
+      this.livesText,
+      this.bossBar,
+      this.banner,
+    );
 
     this.overlayTitle = new Text({
       text: '',
@@ -100,11 +145,12 @@ export class Game {
     this.overlayBody.anchor.set(0.5, 0);
     this.overlay.addChild(this.overlayDim, this.overlayTitle, this.overlayBody);
 
-    app.stage.addChild(this.world, this.hud, this.overlay);
+    app.stage.addChild(this.world, this.hud, this.flash, this.overlay);
 
     this.showOverlay(
       'ACUTE PERIL',
-      'WASD to move  ·  mouse to aim  ·  hold click to fire\nP to pause  ·  M to mute\n\nClick to start',
+      'WASD to move  ·  mouse to aim  ·  hold click to fire\n' +
+        'Space or right click to bomb\nP to pause  ·  M to mute\n\nClick to start',
     );
     this.updateHud();
     this.layout();
@@ -130,10 +176,16 @@ export class Game {
     const left = this.world.x;
     const right = this.world.x + ARENA.width * scale;
     this.scoreText.position.set(left, 16);
+    this.powerText.position.set(left + 230, 21);
+    this.waveText.position.set(w / 2, 12);
     this.livesText.position.set(right, 16);
+    this.bossBar.position.set(w / 2, 42);
+    this.banner.position.set(w / 2, h / 2 - 120);
     this.overlayDim.clear().rect(0, 0, w, h).fill({ color: COLORS.background, alpha: 0.6 });
-    this.overlayTitle.position.set(w / 2, h / 2 - 60);
-    this.overlayBody.position.set(w / 2, h / 2 + 10);
+    this.overlayTitle.position.set(w / 2, h / 2 - 80);
+    this.overlayBody.position.set(w / 2, h / 2 - 10);
+    this.flash.clear().rect(0, 0, w, h).fill(0xffffff);
+    this.flash.alpha = this.flashAlpha;
   }
 
   private showOverlay(title: string, body: string): void {
@@ -142,22 +194,58 @@ export class Game {
     this.overlay.visible = true;
   }
 
+  private showBanner(text: string, color: number = COLORS.text): void {
+    this.banner.text = text;
+    this.banner.style.fill = color;
+    this.banner.visible = true;
+    this.bannerTimer = 2;
+  }
+
   private updateHud(): void {
-    this.scoreText.text = `SCORE ${this.score.toString().padStart(6, '0')}`;
-    this.livesText.text = `${'▲ '.repeat(Math.max(0, this.lives)).trim()}`;
+    this.scoreText.text = `SCORE ${this.score.toString().padStart(7, '0')}`;
+    const lives = '▲'.repeat(Math.max(0, this.lives));
+    const bombs = '✦'.repeat(this.bombs);
+    this.livesText.text = bombs ? `${bombs}   ${lives}` : lives;
+    this.waveText.text = this.wave ? `WAVE ${this.wave.number}` : '';
+    const parts: string[] = [];
+    if (this.powers.spread > 0) parts.push(`SPREAD ${Math.ceil(this.powers.spread)}`);
+    if (this.powers.rapid > 0) parts.push(`RAPID ${Math.ceil(this.powers.rapid)}`);
+    if (this.player.shield) parts.push('SHIELD');
+    this.powerText.text = parts.join('  ');
+
+    const g = this.bossBar.clear();
+    if (this.boss) {
+      const width = Math.min(420, this.app.screen.width * 0.35);
+      const frac = Math.max(0, this.boss.hp / this.boss.maxHp);
+      g.rect(-width / 2, 0, width, 7).fill({ color: 0xffffff, alpha: 0.15 });
+      g.rect(-width / 2, 0, width * frac, 7).fill(this.boss.exposed ? 0xff2d6f : 0xffb02e);
+    }
+  }
+
+  private clearEntities(): void {
+    for (const e of this.enemies) e.gfx.destroy();
+    for (const b of this.bullets) b.gfx.destroy();
+    for (const s of this.shots) s.gfx.destroy();
+    for (const p of this.pickups) p.gfx.destroy();
+    this.boss?.gfx.destroy({ children: true });
+    this.enemies = [];
+    this.bullets = [];
+    this.shots = [];
+    this.pickups = [];
+    this.boss = null;
   }
 
   private start(): void {
-    for (const e of this.enemies) e.gfx.destroy();
-    for (const b of this.bullets) b.gfx.destroy();
-    this.enemies = [];
-    this.bullets = [];
+    this.clearEntities();
     this.score = 0;
     this.lives = PLAYER.lives;
-    this.elapsed = 0;
+    this.bombs = BOMB.start;
+    this.powers = { spread: 0, rapid: 0 };
     this.fireCooldown = 0;
-    this.spawnTimer = 1;
-    this.spawnInterval = SPAWN.startInterval;
+    this.wave = null;
+    this.breakTimer = 1;
+    // `?wave=N` in the URL starts at wave N, handy for testing later waves.
+    this.nextWave = Math.max(1, Number(new URLSearchParams(location.search).get('wave')) || 1);
     this.particles.clear();
     this.trauma = 0;
     this.player.reset();
@@ -182,8 +270,10 @@ export class Game {
     this.state = 'over';
     this.overTimer = 0;
     this.player.gfx.visible = false;
+    this.banner.visible = false;
     this.sfx.gameOver();
-    this.showOverlay('GAME OVER', `Score ${this.score}\n\nClick to play again`);
+    const reached = this.wave ? `  ·  Wave ${this.wave.number}` : '';
+    this.showOverlay('GAME OVER', `Score ${this.score}${reached}\n\nClick to play again`);
   }
 
   private tick(dt: number): void {
@@ -224,7 +314,14 @@ export class Game {
       this.particles.update(dt);
       this.grid.update(dt);
       this.trauma = Math.max(0, this.trauma - FX.shakeDecay * dt);
+      this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.5);
+      if (this.bannerTimer > 0) {
+        this.bannerTimer -= dt;
+        this.banner.alpha = Math.min(1, this.bannerTimer * 2);
+        this.banner.visible = this.bannerTimer > 0;
+      }
     }
+    this.flash.alpha = this.flashAlpha;
     this.grid.draw();
     this.applyShake();
     this.player.sync(this.time);
@@ -233,7 +330,6 @@ export class Game {
 
   private updatePlaying(dt: number): void {
     const input = this.input;
-    this.elapsed += dt;
 
     const mx =
       (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) -
@@ -245,11 +341,15 @@ export class Game {
     this.player.update(dt, mx, my, aim);
     this.shipTrail(dt);
 
+    this.powers.spread = Math.max(0, this.powers.spread - dt);
+    this.powers.rapid = Math.max(0, this.powers.rapid - dt);
+
     this.fireCooldown -= dt;
     if (input.mouseDown && this.fireCooldown <= 0) {
-      this.fireCooldown = BULLET.fireInterval;
+      this.fireCooldown = this.powers.rapid > 0 ? POWERUP.rapidInterval : BULLET.fireInterval;
       this.fire();
     }
+    if ((input.justPressed('Space') || input.rightClicked) && this.bombs > 0) this.bomb();
 
     this.bullets = this.bullets.filter((b) => {
       if (b.update(dt)) return true;
@@ -264,39 +364,207 @@ export class Game {
       b.gfx.destroy();
       return false;
     });
+    this.shots = this.shots.filter((s) => {
+      if (s.update(dt)) return true;
+      s.gfx.destroy();
+      return false;
+    });
+    this.pickups = this.pickups.filter((p) => {
+      if (p.update(dt, this.time)) return true;
+      p.gfx.destroy();
+      return false;
+    });
 
-    this.spawnInterval = Math.max(
-      SPAWN.minInterval,
-      SPAWN.startInterval * SPAWN.rampPerSecond ** this.elapsed,
-    );
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0) {
-      this.spawnTimer = this.spawnInterval;
-      // Spawn in small groups once the game heats up.
-      const count = 1 + (Math.random() < Math.min(0.5, this.elapsed / 90) ? 2 : 0);
-      for (let i = 0; i < count; i++) this.spawnEnemy();
-    }
-
+    this.updateWaves(dt);
     this.updateEnemies(dt);
+    this.boss?.update(dt, this.player, {
+      shoot: (x, y, vx, vy) => this.addShot(x, y, vx, vy),
+      summon: (x, y) => this.spawnEnemy('seeker', clamp(x, 40, ARENA.width - 40), y),
+    });
     this.handleCollisions();
+    this.updateHud();
   }
+
+  // ---------------------------------------------------------------- waves
+
+  private startWave(n: number): void {
+    this.wave = planWave(n);
+    this.waveTime = 0;
+    this.groupIndex = 0;
+    this.groupTimer = 0.5;
+    if (this.wave.boss) {
+      this.showBanner('WARNING: BOSS', 0xff2d6f);
+      this.sfx.gameOver();
+    } else {
+      this.showBanner(`WAVE ${n}`);
+    }
+  }
+
+  private updateWaves(dt: number): void {
+    if (this.breakTimer > 0) {
+      this.breakTimer -= dt;
+      if (this.breakTimer <= 0) this.startWave(this.nextWave++);
+      return;
+    }
+    const wave = this.wave;
+    if (!wave) return;
+    this.waveTime += dt;
+    this.groupTimer -= dt;
+    if (this.groupIndex < wave.groups.length && this.groupTimer <= 0) {
+      this.spawnGroup(wave.groups[this.groupIndex++]);
+      this.groupTimer = wave.interval;
+      if (wave.boss && !this.boss && this.groupIndex === 1) this.spawnBoss(wave.number);
+    }
+    if (this.groupIndex < wave.groups.length) return;
+
+    const done = wave.boss
+      ? !this.boss && this.enemies.length === 0
+      : this.enemies.length <= WAVES.leftoverEnemies || this.waveTime > WAVES.maxTime;
+    if (done) {
+      this.breakTimer = WAVES.breakTime;
+      // A reward every third wave.
+      if (!wave.boss && wave.number % 3 === 0) {
+        this.addPickup(PowerUp.random(ARENA.width / 2, ARENA.height / 2));
+      }
+    }
+  }
+
+  private spawnGroup(g: SpawnGroup): void {
+    const positions = this.formation(g);
+    for (const p of positions) this.spawnEnemy(g.kind, p.x, p.y);
+    this.sfx.spawn();
+  }
+
+  private formation(g: SpawnGroup): Vec[] {
+    const m = 60;
+    const W = ARENA.width;
+    const H = ARENA.height;
+    const out: Vec[] = [];
+    switch (g.formation) {
+      case 'corners': {
+        const corners = [
+          { x: m, y: m },
+          { x: W - m, y: m },
+          { x: m, y: H - m },
+          { x: W - m, y: H - m },
+        ];
+        for (let i = 0; i < g.count; i++) out.push(corners[i % 4]);
+        break;
+      }
+      case 'ring': {
+        const r = 320;
+        const p = this.player;
+        for (let i = 0; i < g.count; i++) {
+          const a = (i / g.count) * Math.PI * 2;
+          out.push({
+            x: clamp(p.x + Math.cos(a) * r, m, W - m),
+            y: clamp(p.y + Math.sin(a) * r, m, H - m),
+          });
+        }
+        break;
+      }
+      case 'line': {
+        // Along the edge farthest from the player.
+        const horizontal = Math.random() < 0.5;
+        for (let i = 0; i < g.count; i++) {
+          const t = (i + 1) / (g.count + 1);
+          if (horizontal) {
+            out.push({ x: m + t * (W - 2 * m), y: this.player.y > H / 2 ? m : H - m });
+          } else {
+            out.push({ x: this.player.x > W / 2 ? m : W - m, y: m + t * (H - 2 * m) });
+          }
+        }
+        break;
+      }
+      default:
+        for (let i = 0; i < g.count; i++) out.push(this.randomSpawnPoint());
+    }
+    return out;
+  }
+
+  private randomSpawnPoint(): Vec {
+    const margin = 40;
+    let x = 0;
+    let y = 0;
+    for (let tries = 0; tries < 12; tries++) {
+      x = rand(margin, ARENA.width - margin);
+      y = rand(margin, ARENA.height - margin);
+      if (dist2({ x, y }, this.player) > ENEMY.minSpawnDistance ** 2) break;
+    }
+    return { x, y };
+  }
+
+  private spawnEnemy(kind: EnemyKind, x: number, y: number, spawnTime?: number): void {
+    if (this.enemies.length >= WAVES.maxEnemies) return;
+    const e = new Enemy(kind, x, y, spawnTime);
+    this.enemies.push(e);
+    this.enemyLayer.addChild(e.gfx);
+  }
+
+  private spawnBoss(waveNumber: number): void {
+    this.boss = new Boss(Math.floor(waveNumber / WAVES.bossEvery));
+    this.enemyLayer.addChild(this.boss.gfx);
+    this.shake(0.4);
+  }
+
+  private updateEnemies(dt: number): void {
+    const ctx = { player: this.player, bullets: this.bullets, time: this.time };
+    for (const e of this.enemies) e.update(dt, ctx);
+  }
+
+  // --------------------------------------------------------------- combat
 
   private fire(): void {
     const p = this.player;
-    const a = p.angle + rand(-0.03, 0.03);
+    const spreads = this.powers.spread > 0 ? [-POWERUP.spreadAngle, 0, POWERUP.spreadAngle] : [0];
     const nose = p.radius * 1.4;
-    const b = new Bullet(
-      p.x + Math.cos(a) * nose,
-      p.y + Math.sin(a) * nose,
-      Math.cos(a) * BULLET.speed + p.vx * 0.3,
-      Math.sin(a) * BULLET.speed + p.vy * 0.3,
-    );
-    this.bullets.push(b);
-    this.bulletLayer.addChild(b.gfx);
+    for (const off of spreads) {
+      const a = p.angle + off + rand(-0.03, 0.03);
+      const b = new Bullet(
+        p.x + Math.cos(p.angle) * nose,
+        p.y + Math.sin(p.angle) * nose,
+        Math.cos(a) * BULLET.speed + p.vx * 0.3,
+        Math.sin(a) * BULLET.speed + p.vy * 0.3,
+      );
+      this.bullets.push(b);
+      this.bulletLayer.addChild(b.gfx);
+    }
     this.sfx.shoot();
   }
 
-  /** Exhaust sparks out the back of the ship while it moves. */
+  private addShot(x: number, y: number, vx: number, vy: number): void {
+    const s = new EnemyShot(x, y, vx, vy);
+    this.shots.push(s);
+    this.bulletLayer.addChild(s.gfx);
+  }
+
+  private addPickup(p: PowerUp): void {
+    this.pickups.push(p);
+    this.pickupLayer.addChild(p.gfx);
+  }
+
+  /** Clear the screen: every enemy and enemy shot, plus heavy boss damage. */
+  private bomb(): void {
+    this.bombs -= 1;
+    const p = this.player;
+    for (const e of this.enemies) {
+      if (e.active) this.score += e.score;
+      this.explodeEnemy(e, true);
+      e.gfx.destroy();
+    }
+    this.enemies = [];
+    for (const s of this.shots) s.gfx.destroy();
+    this.shots = [];
+    if (this.boss) {
+      for (const hit of this.boss.bomb(BOMB.bossDamage)) this.onBossHit(hit);
+    }
+    this.particles.burst(p.x, p.y, 0xffffff, 120, { speed: 1100, life: 1, length: 1.6 });
+    this.grid.impulse(p.x, p.y, 900, 1600);
+    this.shake(0.7);
+    this.flashAlpha = 0.6;
+    this.sfx.explode(true);
+  }
+
   private shipTrail(dt: number): void {
     const p = this.player;
     const speed = Math.hypot(p.vx, p.vy);
@@ -328,8 +596,9 @@ export class Game {
     );
   }
 
-  private explodeEnemy(e: Enemy): void {
-    this.particles.burst(e.x, e.y, e.color, FX.enemyBurst, { speed: 480, life: 0.8 });
+  private explodeEnemy(e: Enemy, quiet = false): void {
+    this.particles.burst(e.x, e.y, e.color, quiet ? 16 : FX.enemyBurst, { speed: 480, life: 0.8 });
+    if (quiet) return;
     this.particles.burst(e.x, e.y, 0xffffff, 8, { speed: 300, life: 0.3 });
     this.grid.impulse(e.x, e.y, 140, 500);
     this.shake(0.18);
@@ -349,64 +618,108 @@ export class Game {
     this.sfx.explode(true);
   }
 
-  private spawnEnemy(): void {
-    if (this.enemies.length >= SPAWN.maxEnemies) return;
-    const seekerChance = Math.min(0.6, 0.2 + this.elapsed / 120);
-    const kind: EnemyKind = Math.random() < seekerChance ? 'seeker' : 'drifter';
-    const margin = 40;
-    let x = 0;
-    let y = 0;
-    for (let tries = 0; tries < 12; tries++) {
-      x = rand(margin, ARENA.width - margin);
-      y = rand(margin, ARENA.height - margin);
-      if (dist2({ x, y }, this.player) > ENEMY.minSpawnDistance ** 2) break;
+  /** Score, effects, drops and splits for a destroyed enemy. */
+  private killEnemy(e: Enemy): void {
+    this.score += e.score;
+    this.explodeEnemy(e);
+    if (e.kind === 'splitter') {
+      for (let i = 0; i < 3; i++) this.spawnEnemy('mite', e.x, e.y, 0.15);
     }
-    const e = new Enemy(kind, x, y);
-    this.enemies.push(e);
-    this.enemyLayer.addChild(e.gfx);
-    this.sfx.spawn();
+    if (e.kind !== 'mite' && Math.random() < POWERUP.dropChance) {
+      this.addPickup(PowerUp.random(e.x, e.y));
+    }
   }
 
-  private updateEnemies(dt: number): void {
-    for (const e of this.enemies) e.update(dt, this.player, this.time);
+  private onBossHit(hit: ReturnType<Boss['hitTest']>): void {
+    const d = hit.destroyed;
+    if (!d) return;
+    this.score += d.score;
+    if (!d.core) {
+      this.particles.burst(d.x, d.y, d.color, 50, { speed: 520, life: 0.9 });
+      this.grid.impulse(d.x, d.y, 180, 700);
+      this.shake(0.3);
+      this.sfx.explode();
+      return;
+    }
+    // Boss defeated.
+    this.particles.burst(d.x, d.y, d.color, 300, { speed: 1000, life: 1.8, length: 1.6 });
+    this.particles.burst(d.x, d.y, 0xffffff, 80, { speed: 700, life: 1 });
+    this.grid.impulse(d.x, d.y, 700, 2000);
+    this.shake(1);
+    this.flashAlpha = 0.5;
+    this.sfx.explode(true);
+    this.boss?.gfx.destroy({ children: true });
+    this.boss = null;
+    for (const s of this.shots) s.gfx.destroy();
+    this.shots = [];
+    this.lives += 1;
+    this.showBanner('BOSS DESTROYED  +1 ▲', COLORS.player);
+    this.addPickup(PowerUp.random(d.x - 40, d.y));
+    this.addPickup(PowerUp.random(d.x + 40, d.y));
+  }
+
+  private collect(kind: PowerKind): void {
+    switch (kind) {
+      case 'spread':
+        this.powers.spread = POWERUP.duration;
+        break;
+      case 'rapid':
+        this.powers.rapid = POWERUP.duration;
+        break;
+      case 'shield':
+        this.player.shield = true;
+        break;
+      case 'bomb':
+        this.bombs = Math.min(BOMB.max, this.bombs + 1);
+        break;
+    }
+    this.showBanner(POWER_LABELS[kind], POWER_COLORS[kind]);
+    this.sfx.start();
   }
 
   private handleCollisions(): void {
     const dead = new Set<Enemy>();
     const spent = new Set<Bullet>();
     for (const b of this.bullets) {
+      if (this.boss) {
+        const hit = this.boss.hitTest(b, b.radius);
+        if (hit.hit) {
+          spent.add(b);
+          this.particles.burst(b.x, b.y, 0xffffff, 3, { speed: 200, life: 0.2 });
+          this.onBossHit(hit);
+          continue;
+        }
+      }
       for (const e of this.enemies) {
         if (!e.active || dead.has(e)) continue;
         if (circlesHit(b, b.radius, e, e.radius)) {
-          dead.add(e);
           spent.add(b);
-          this.score += e.score;
-          this.explodeEnemy(e);
+          if (e.damage()) {
+            dead.add(e);
+            this.killEnemy(e);
+          }
           break;
         }
       }
     }
 
     const p = this.player;
+    for (const pu of this.pickups) {
+      if (pu.life > 0 && circlesHit(p, p.radius * 1.5, pu, pu.radius)) {
+        pu.life = 0;
+        this.collect(pu.kind);
+      }
+    }
+
     if (p.invuln <= 0) {
-      const hit = this.enemies.some(
-        (e) => e.active && !dead.has(e) && circlesHit(p, p.radius * 0.8, e, e.radius * 0.85),
+      const pr = p.radius * 0.8;
+      const hitEnemy = this.enemies.some(
+        (e) => e.active && !dead.has(e) && circlesHit(p, pr, e, e.radius * 0.85),
       );
-      if (hit) {
-        this.lives -= 1;
-        this.explodePlayer();
-        if (this.lives <= 0) {
-          this.updateHud();
-          this.gameOver();
-          return;
-        }
-        // Clear the area around the ship so the player gets a fair restart.
-        for (const e of this.enemies) {
-          if (dead.has(e) || dist2(e, p) >= PLAYER.clearRadius ** 2) continue;
-          dead.add(e);
-          this.particles.burst(e.x, e.y, e.color, 20, { speed: 380, life: 0.6 });
-        }
-        p.invuln = PLAYER.invulnTime;
+      const hitShot = this.shots.some((s) => circlesHit(p, pr, s, s.radius * 0.8));
+      const hitBoss = this.boss?.parts().some((part) => circlesHit(p, pr, part, part.r)) ?? false;
+      if (hitEnemy || hitShot || hitBoss) {
+        if (!this.playerHit(dead)) return;
       }
     }
 
@@ -424,6 +737,39 @@ export class Game {
         return false;
       });
     }
-    this.updateHud();
+  }
+
+  /** Returns false if the game ended. */
+  private playerHit(dead: Set<Enemy>): boolean {
+    const p = this.player;
+    if (p.shield) {
+      p.shield = false;
+      p.invuln = 1.2;
+      this.particles.burst(p.x, p.y, COLORS.shield, 60, { speed: 500, life: 0.6 });
+      this.grid.impulse(p.x, p.y, 220, 800);
+      this.shake(0.4);
+      this.sfx.explode();
+    } else {
+      this.lives -= 1;
+      this.explodePlayer();
+      if (this.lives <= 0) {
+        this.updateHud();
+        this.gameOver();
+        return false;
+      }
+      p.invuln = PLAYER.invulnTime;
+    }
+    // Clear the area around the ship so the player gets a fair restart.
+    for (const e of this.enemies) {
+      if (dead.has(e) || dist2(e, p) >= PLAYER.clearRadius ** 2) continue;
+      dead.add(e);
+      this.particles.burst(e.x, e.y, e.color, 20, { speed: 380, life: 0.6 });
+    }
+    this.shots = this.shots.filter((s) => {
+      if (dist2(s, p) >= PLAYER.clearRadius ** 2) return true;
+      s.gfx.destroy();
+      return false;
+    });
+    return true;
   }
 }

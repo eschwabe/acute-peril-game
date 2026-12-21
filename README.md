@@ -22,6 +22,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 - **W A S D** (or arrow keys): move
 - **Mouse**: aim
 - **Hold left click**: fire
+- **Space** or **right click**: bomb
 - **P** or **Esc**: pause
 - **M**: mute
 

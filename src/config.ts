@@ -11,6 +11,7 @@ export const COLORS = {
   drifter: 0xff3fd2,
   seeker: 0x3fe8ff,
   text: 0xffffff,
+  shield: 0x4db8ff,
 };
 
 export const PLAYER = {
@@ -33,16 +34,38 @@ export const BULLET = {
 export const ENEMY = {
   spawnTime: 0.8,
   minSpawnDistance: 260,
-  drifter: { radius: 16, speed: 110, score: 50 },
-  seeker: { radius: 15, speed: 170, score: 100 },
 };
 
-export const SPAWN = {
-  startInterval: 1.4,
-  minInterval: 0.35,
-  // Interval shrinks by this factor every second of play.
-  rampPerSecond: 0.985,
-  maxEnemies: 120,
+export const SHOT = {
+  radius: 6,
+  speed: 230,
+  life: 6,
+  color: 0xff5a3c,
+};
+
+export const BOMB = {
+  start: 1,
+  max: 3,
+  bossDamage: 12,
+};
+
+export const POWERUP = {
+  dropChance: 0.06,
+  life: 9,
+  radius: 18,
+  duration: 10,
+  spreadAngle: 0.13,
+  rapidInterval: 0.05,
+};
+
+export const WAVES = {
+  bossEvery: 5,
+  breakTime: 2.5,
+  // A wave moves on once its queue is empty and at most this many enemies remain,
+  // or after maxTime seconds, so a stray enemy can't stall the game.
+  leftoverEnemies: 2,
+  maxTime: 40,
+  maxEnemies: 140,
 };
 
 export const FX = {

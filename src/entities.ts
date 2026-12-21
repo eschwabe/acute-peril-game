@@ -1,6 +1,6 @@
-import { Graphics } from 'pixi.js';
-import { ARENA, BULLET, COLORS, ENEMY, PLAYER } from './config';
-import { clamp, rand, type Vec } from './math';
+import { Container, Graphics } from 'pixi.js';
+import { ARENA, BULLET, COLORS, PLAYER, SHOT } from './config';
+import { clamp, type Vec } from './math';
 
 const SHAPE_STROKE = 3;
 
@@ -13,11 +13,20 @@ export class Player {
   angle = 0;
   radius = PLAYER.radius;
   invuln = 0;
-  readonly gfx = new Graphics();
+  shield = false;
+  readonly gfx = new Container();
+  private readonly ship = new Graphics();
+  private readonly shieldGfx = new Graphics();
 
   constructor() {
     const r = PLAYER.radius;
-    this.gfx
+    this.shieldGfx
+      .circle(0, 0, r * 2)
+      .fill({ color: COLORS.shield, alpha: 0.08 })
+      .stroke({ width: 2, color: COLORS.shield, alpha: 0.9 });
+    this.shieldGfx.visible = false;
+    this.gfx.addChild(this.shieldGfx, this.ship);
+    this.ship
       .poly([r * 1.4, 0, -r, r * 0.8, -r * 0.55, 0, -r, -r * 0.8], true)
       .fill({ color: COLORS.player, alpha: 0.15 })
       .stroke({ width: SHAPE_STROKE, color: COLORS.player, join: 'round' });
@@ -28,6 +37,7 @@ export class Player {
     this.y = ARENA.height / 2;
     this.vx = this.vy = 0;
     this.invuln = PLAYER.invulnTime;
+    this.shield = false;
   }
 
   update(dt: number, moveX: number, moveY: number, aim: Vec): void {
@@ -50,7 +60,9 @@ export class Player {
 
   sync(time: number): void {
     this.gfx.position.set(this.x, this.y);
-    this.gfx.rotation = this.angle;
+    this.ship.rotation = this.angle;
+    this.shieldGfx.visible = this.shield;
+    this.shieldGfx.scale.set(1 + 0.06 * Math.sin(time * 6));
     // Blink while invulnerable.
     this.gfx.alpha = this.invuln > 0 ? (Math.floor(time * 12) % 2 ? 0.25 : 1) : 1;
   }
@@ -86,90 +98,39 @@ export class Bullet {
   }
 }
 
-export type EnemyKind = 'drifter' | 'seeker';
-
-export class Enemy {
-  vx = 0;
-  vy = 0;
-  spin = 0;
-  spawnTimer = ENEMY.spawnTime;
-  readonly radius: number;
-  readonly score: number;
-  readonly color: number;
+/** A slow glowing orb fired by the boss. */
+export class EnemyShot {
+  life = SHOT.life;
+  readonly radius = SHOT.radius;
   readonly gfx = new Graphics();
 
   constructor(
-    public readonly kind: EnemyKind,
     public x: number,
     public y: number,
+    public vx: number,
+    public vy: number,
   ) {
-    const spec = ENEMY[kind];
-    this.radius = spec.radius;
-    this.score = spec.score;
-    this.color = kind === 'drifter' ? COLORS.drifter : COLORS.seeker;
-    const r = this.radius;
-    if (kind === 'drifter') {
-      // Square that wanders and bounces off walls.
-      const a = rand(0, Math.PI * 2);
-      this.vx = Math.cos(a) * spec.speed;
-      this.vy = Math.sin(a) * spec.speed;
-      this.spin = rand(-2, 2);
-      this.gfx
-        .rect(-r, -r, r * 2, r * 2)
-        .fill({ color: COLORS.drifter, alpha: 0.12 })
-        .stroke({ width: SHAPE_STROKE, color: COLORS.drifter })
-        .rect(-r * 0.45, -r * 0.45, r * 0.9, r * 0.9)
-        .stroke({ width: 2, color: COLORS.drifter });
-    } else {
-      // Diamond that homes in on the player.
-      this.gfx
-        .poly([0, -r * 1.3, r, 0, 0, r * 1.3, -r, 0], true)
-        .fill({ color: COLORS.seeker, alpha: 0.12 })
-        .stroke({ width: SHAPE_STROKE, color: COLORS.seeker, join: 'round' });
-    }
+    this.gfx
+      .circle(0, 0, SHOT.radius)
+      .fill({ color: SHOT.color, alpha: 0.35 })
+      .stroke({ width: 2, color: SHOT.color })
+      .circle(0, 0, SHOT.radius * 0.35)
+      .fill(0xffffff);
     this.gfx.position.set(x, y);
   }
 
-  /** Enemies are harmless and can't be hit while fading in. */
-  get active(): boolean {
-    return this.spawnTimer <= 0;
-  }
-
-  update(dt: number, target: Vec, time: number): void {
-    const spawning = this.spawnTimer > 0;
-    this.spawnTimer -= dt;
-    if (spawning) {
-      const t = 1 - Math.max(0, this.spawnTimer) / ENEMY.spawnTime;
-      this.gfx.alpha = 0.2 + 0.6 * t * (0.5 + 0.5 * Math.sin(time * 30));
-      this.gfx.scale.set(1.8 - 0.8 * t);
-      return;
-    }
-    this.gfx.alpha = 1;
-    this.gfx.scale.set(1);
-
-    if (this.kind === 'drifter') {
-      this.gfx.rotation += this.spin * dt;
-    } else {
-      const speed = ENEMY.seeker.speed;
-      const a = Math.atan2(target.y - this.y, target.x - this.x);
-      // Steer smoothly toward the player.
-      const steer = 1 - Math.exp(-3 * dt);
-      this.vx += (Math.cos(a) * speed - this.vx) * steer;
-      this.vy += (Math.sin(a) * speed - this.vy) * steer;
-      this.gfx.scale.set(1 + 0.08 * Math.sin(time * 8), 1 - 0.08 * Math.sin(time * 8));
-    }
-
+  update(dt: number): boolean {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
-    const r = this.radius;
-    if (this.x < r || this.x > ARENA.width - r) {
-      this.vx = -this.vx;
-      this.x = clamp(this.x, r, ARENA.width - r);
-    }
-    if (this.y < r || this.y > ARENA.height - r) {
-      this.vy = -this.vy;
-      this.y = clamp(this.y, r, ARENA.height - r);
-    }
+    this.life -= dt;
     this.gfx.position.set(this.x, this.y);
+    const m = this.radius;
+    return (
+      this.life > 0 &&
+      this.x > -m &&
+      this.x < ARENA.width + m &&
+      this.y > -m &&
+      this.y < ARENA.height + m
+    );
   }
 }

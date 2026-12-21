@@ -19,7 +19,7 @@ ends with a playable build.
 - A background grid that warps around explosions.
 - Generated sound effects (Web Audio API).
 
-## Step 3: Content
+## Step 3: Content (done)
 
 - More enemy types with distinct behaviors.
 - Waves that get harder over time.
