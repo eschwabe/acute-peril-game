@@ -96,6 +96,8 @@ export class Enemy {
   vy = 0;
   hp: number;
   spawnTimer: number;
+  /** Set for enemies a wave planned, so their kills fill the level meter. */
+  tally = false;
   readonly radius: number;
   readonly score: number;
   readonly color: number;
@@ -114,6 +116,8 @@ export class Enemy {
     public x: number,
     public y: number,
     spawnTime = ENEMY.spawnTime,
+    /** Multiplies the kind's base speed; later levels field faster enemies. */
+    private readonly speedScale = 1,
   ) {
     this.spec = ENEMIES[kind];
     this.radius = this.spec.radius;
@@ -126,8 +130,8 @@ export class Enemy {
 
     if (kind === 'drifter') {
       const a = rand(0, Math.PI * 2);
-      this.vx = Math.cos(a) * this.spec.speed;
-      this.vy = Math.sin(a) * this.spec.speed;
+      this.vx = Math.cos(a) * this.spec.speed * speedScale;
+      this.vy = Math.sin(a) * this.spec.speed * speedScale;
     } else if (kind === 'mite') {
       // Mites burst outward from the splitter before homing in.
       const a = rand(0, Math.PI * 2);
@@ -175,7 +179,7 @@ export class Enemy {
 
     const target = ctx.player;
     const toPlayer = Math.atan2(target.y - this.y, target.x - this.x);
-    const speed = this.spec.speed;
+    const speed = this.spec.speed * this.speedScale;
     let bounce = true;
 
     switch (this.kind) {

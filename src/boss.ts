@@ -33,7 +33,8 @@ export interface BossActions {
 /**
  * The Hexarch: a hexagon core guarded by a ring of square shields. The core
  * can only be hurt once every shield is gone. It fires rings of orbs, and
- * gets faster and angrier once exposed.
+ * gets faster and angrier once exposed. Each level's Hexarch has more health,
+ * fires denser and quicker patterns, and from level 3 aims a five-shot fan.
  */
 export class Boss {
   readonly gfx = new Container();
@@ -52,11 +53,14 @@ export class Boss {
   private summonTimer = 6;
   private flash = 0;
   private entering = true;
+  /** Pattern speed for this level: timers run this much faster. */
+  private readonly tempo: number;
 
   constructor(public readonly level: number) {
     this.coreHp = 40 + level * 15;
     this.shieldHp = 6 + level * 2;
     this.maxHp = this.coreHp + this.shieldHp * SHIELD_COUNT;
+    this.tempo = Math.min(1.6, 1 + 0.12 * (level - 1));
 
     this.core
       .poly(hexagon(CORE_RADIUS), true)
@@ -89,6 +93,13 @@ export class Boss {
     }
   }
 
+  /** Display name: HEXARCH, then HEXARCH MK II, MK III and so on. */
+  get name(): string {
+    if (this.level <= 1) return 'HEXARCH';
+    const roman = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
+    return `HEXARCH MK ${roman[this.level] ?? this.level}`;
+  }
+
   get hp(): number {
     return this.coreHp + this.shields.reduce((n, s) => n + Math.max(0, s.hp), 0);
   }
@@ -110,6 +121,7 @@ export class Boss {
 
   update(dt: number, player: Vec, act: BossActions): void {
     const rage = this.exposed ? 1.6 : 1;
+    const pace = rage * this.tempo;
     this.flash = Math.max(0, this.flash - dt);
 
     if (this.entering) {
@@ -118,7 +130,7 @@ export class Boss {
     } else {
       // Drift toward the player, slowly.
       const a = Math.atan2(player.y - this.y, player.x - this.x);
-      const speed = 45 * rage;
+      const speed = 45 * rage * (1 + 0.05 * (this.level - 1));
       const k = 1 - Math.exp(-0.8 * dt);
       this.vx += (Math.cos(a) * speed - this.vx) * k;
       this.vy += (Math.sin(a) * speed - this.vy) * k;
@@ -127,8 +139,8 @@ export class Boss {
 
       this.ringTimer -= dt;
       if (this.ringTimer <= 0) {
-        this.ringTimer = 2.6 / rage;
-        const n = this.exposed ? 20 : 14;
+        this.ringTimer = 2.6 / pace;
+        const n = Math.min(22, 14 + 2 * (this.level - 1)) + (this.exposed ? 6 : 0);
         for (let i = 0; i < n; i++) {
           const ang = this.ringAngle + (i / n) * Math.PI * 2;
           act.shoot(this.x, this.y, Math.cos(ang) * SHOT.speed, Math.sin(ang) * SHOT.speed);
@@ -138,8 +150,9 @@ export class Boss {
 
       this.aimTimer -= dt;
       if (this.aimTimer <= 0) {
-        this.aimTimer = 3.5 / rage;
-        for (let i = -1; i <= 1; i++) {
+        this.aimTimer = 3.5 / pace;
+        const fan = this.level >= 3 ? 2 : 1;
+        for (let i = -fan; i <= fan; i++) {
           const ang = a + i * 0.15;
           const s = SHOT.speed * 1.5;
           act.shoot(this.x, this.y, Math.cos(ang) * s, Math.sin(ang) * s);
@@ -148,13 +161,13 @@ export class Boss {
 
       this.summonTimer -= dt;
       if (this.summonTimer <= 0) {
-        this.summonTimer = 7 / rage;
+        this.summonTimer = 7 / pace;
         act.summon(this.x - 100, this.y);
         act.summon(this.x + 100, this.y);
       }
     }
 
-    const spin = 0.9 * rage;
+    const spin = 0.9 * pace;
     for (const s of this.shields) {
       s.angle += spin * dt;
       s.x = this.x + Math.cos(s.angle) * SHIELD_ORBIT;

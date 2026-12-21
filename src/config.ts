@@ -58,8 +58,18 @@ export const POWERUP = {
   rapidInterval: 0.05,
 };
 
+export const LEVELS = {
+  // Normal waves per level; a boss fight follows the last one.
+  waves: 4,
+  // Enemy speed multiplier stops growing here in the endless levels.
+  maxSpeed: 1.4,
+  // Seconds from the boss's death to the next level's first wave.
+  clearTime: 4.5,
+  // Level-complete score bonus, times the level number.
+  bonus: 2000,
+};
+
 export const WAVES = {
-  bossEvery: 5,
   breakTime: 2.5,
   // A wave moves on once its queue is empty and at most this many enemies remain,
   // or after maxTime seconds, so a stray enemy can't stall the game.
