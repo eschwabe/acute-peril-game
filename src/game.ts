@@ -1,7 +1,11 @@
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js';
-import { ARENA, BULLET, COLORS, ENEMY, PLAYER, SPAWN } from './config';
+import { AdvancedBloomFilter } from 'pixi-filters';
+import { Sfx } from './audio';
+import { ARENA, BULLET, COLORS, ENEMY, FX, PLAYER, SPAWN } from './config';
 import { Bullet, Enemy, Player, type EnemyKind } from './entities';
+import { WarpGrid } from './grid';
 import { Input } from './input';
+import { Particles } from './particles';
 import { circlesHit, dist2, rand } from './math';
 
 type State = 'title' | 'playing' | 'paused' | 'over';
@@ -11,7 +15,9 @@ const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 export class Game {
   private readonly input: Input;
   private readonly world = new Container();
-  private readonly arenaGfx = new Graphics();
+  private readonly grid = new WarpGrid();
+  private readonly particles: Particles;
+  private readonly sfx = new Sfx();
   private readonly enemyLayer = new Container();
   private readonly bulletLayer = new Container();
   private readonly hud = new Container();
@@ -35,12 +41,38 @@ export class Game {
   private spawnTimer = 0;
   private spawnInterval = SPAWN.startInterval;
   private overTimer = 0;
+  private trauma = 0;
+  private worldX = 0;
+  private worldY = 0;
+  private trailTimer = 0;
 
   constructor(private readonly app: Application) {
     this.input = new Input(app.canvas);
 
-    this.drawArena();
-    this.world.addChild(this.arenaGfx, this.enemyLayer, this.bulletLayer, this.player.gfx);
+    this.particles = new Particles(app.renderer);
+    // Bloom makes every bright line glow, which gives the neon look. The grid
+    // stays outside the bloom so it reads as a dim backdrop.
+    const glowLayer = new Container();
+    glowLayer.addChild(
+      this.particles.container,
+      this.enemyLayer,
+      this.bulletLayer,
+      this.player.gfx,
+    );
+    glowLayer.filters = [
+      new AdvancedBloomFilter({
+        threshold: 0.2,
+        bloomScale: 1.8,
+        brightness: 1.1,
+        blur: 8,
+        quality: 6,
+      }),
+    ];
+    for (const f of glowLayer.filters) {
+      f.resolution = 'inherit';
+      f.antialias = 'inherit';
+    }
+    this.world.addChild(this.grid.gfx, glowLayer);
     this.player.gfx.visible = false;
 
     const hudStyle = new TextStyle({ fontFamily: FONT, fontSize: 22, fill: COLORS.text });
@@ -72,7 +104,7 @@ export class Game {
 
     this.showOverlay(
       'ACUTE PERIL',
-      'WASD to move  ·  mouse to aim  ·  hold click to fire\nP to pause\n\nClick to start',
+      'WASD to move  ·  mouse to aim  ·  hold click to fire\nP to pause  ·  M to mute\n\nClick to start',
     );
     this.updateHud();
     this.layout();
@@ -84,15 +116,6 @@ export class Game {
     app.ticker.add((ticker) => this.tick(Math.min(ticker.deltaMS / 1000, 1 / 20)));
   }
 
-  private drawArena(): void {
-    const g = this.arenaGfx;
-    const step = 40;
-    for (let x = step; x < ARENA.width; x += step) g.moveTo(x, 0).lineTo(x, ARENA.height);
-    for (let y = step; y < ARENA.height; y += step) g.moveTo(0, y).lineTo(ARENA.width, y);
-    g.stroke({ width: 1, color: COLORS.arena, alpha: 0.35 });
-    g.rect(0, 0, ARENA.width, ARENA.height).stroke({ width: 3, color: COLORS.arena });
-  }
-
   /** Scale the arena to fit the window, leaving room for the HUD. */
   private layout(): void {
     const w = this.app.screen.width;
@@ -101,7 +124,9 @@ export class Game {
     const pad = 16;
     const scale = Math.min((w - pad * 2) / ARENA.width, (h - top - pad) / ARENA.height);
     this.world.scale.set(scale);
-    this.world.position.set((w - ARENA.width * scale) / 2, top + (h - top - pad - ARENA.height * scale) / 2);
+    this.worldX = (w - ARENA.width * scale) / 2;
+    this.worldY = top + (h - top - pad - ARENA.height * scale) / 2;
+    this.world.position.set(this.worldX, this.worldY);
     const left = this.world.x;
     const right = this.world.x + ARENA.width * scale;
     this.scoreText.position.set(left, 16);
@@ -133,8 +158,11 @@ export class Game {
     this.fireCooldown = 0;
     this.spawnTimer = 1;
     this.spawnInterval = SPAWN.startInterval;
+    this.particles.clear();
+    this.trauma = 0;
     this.player.reset();
     this.player.gfx.visible = true;
+    this.sfx.start();
     this.overlay.visible = false;
     this.state = 'playing';
     this.updateHud();
@@ -154,6 +182,7 @@ export class Game {
     this.state = 'over';
     this.overTimer = 0;
     this.player.gfx.visible = false;
+    this.sfx.gameOver();
     this.showOverlay('GAME OVER', `Score ${this.score}\n\nClick to play again`);
   }
 
@@ -161,6 +190,8 @@ export class Game {
     this.time += dt;
     const input = this.input;
     const pauseKey = input.justPressed('KeyP') || input.justPressed('Escape');
+    if (input.clicked || input.anyKeyPressed) this.sfx.unlock();
+    if (input.justPressed('KeyM')) this.sfx.toggleMute();
 
     switch (this.state) {
       case 'title':
@@ -172,7 +203,10 @@ export class Game {
       case 'over':
         // Short delay so a held fire button doesn't restart instantly.
         this.overTimer += dt;
-        if (this.overTimer > 0.8 && (input.clicked || input.justPressed('Space') || input.justPressed('Enter'))) {
+        if (
+          this.overTimer > 0.8 &&
+          (input.clicked || input.justPressed('Space') || input.justPressed('Enter'))
+        ) {
           this.start();
         }
         this.updateEnemies(dt);
@@ -186,6 +220,13 @@ export class Game {
         break;
     }
 
+    if (this.state !== 'paused') {
+      this.particles.update(dt);
+      this.grid.update(dt);
+      this.trauma = Math.max(0, this.trauma - FX.shakeDecay * dt);
+    }
+    this.grid.draw();
+    this.applyShake();
     this.player.sync(this.time);
     input.endFrame();
   }
@@ -194,10 +235,15 @@ export class Game {
     const input = this.input;
     this.elapsed += dt;
 
-    const mx = (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) - (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0);
-    const my = (input.down('KeyS') || input.down('ArrowDown') ? 1 : 0) - (input.down('KeyW') || input.down('ArrowUp') ? 1 : 0);
+    const mx =
+      (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) -
+      (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0);
+    const my =
+      (input.down('KeyS') || input.down('ArrowDown') ? 1 : 0) -
+      (input.down('KeyW') || input.down('ArrowUp') ? 1 : 0);
     const aim = this.world.toLocal({ x: input.mouseX, y: input.mouseY });
     this.player.update(dt, mx, my, aim);
+    this.shipTrail(dt);
 
     this.fireCooldown -= dt;
     if (input.mouseDown && this.fireCooldown <= 0) {
@@ -207,11 +253,22 @@ export class Game {
 
     this.bullets = this.bullets.filter((b) => {
       if (b.update(dt)) return true;
+      if (b.hitWall) {
+        this.particles.burst(b.x, b.y, COLORS.bullet, 6, {
+          speed: 250,
+          life: 0.3,
+          angle: Math.atan2(-b.vy, -b.vx),
+          spread: 2.2,
+        });
+      }
       b.gfx.destroy();
       return false;
     });
 
-    this.spawnInterval = Math.max(SPAWN.minInterval, SPAWN.startInterval * SPAWN.rampPerSecond ** this.elapsed);
+    this.spawnInterval = Math.max(
+      SPAWN.minInterval,
+      SPAWN.startInterval * SPAWN.rampPerSecond ** this.elapsed,
+    );
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0) {
       this.spawnTimer = this.spawnInterval;
@@ -236,6 +293,60 @@ export class Game {
     );
     this.bullets.push(b);
     this.bulletLayer.addChild(b.gfx);
+    this.sfx.shoot();
+  }
+
+  /** Exhaust sparks out the back of the ship while it moves. */
+  private shipTrail(dt: number): void {
+    const p = this.player;
+    const speed = Math.hypot(p.vx, p.vy);
+    this.trailTimer -= dt;
+    if (speed < 60 || this.trailTimer > 0) return;
+    this.trailTimer = 0.02;
+    const back = Math.atan2(-p.vy, -p.vx);
+    this.particles.burst(p.x + Math.cos(back) * 10, p.y + Math.sin(back) * 10, 0xff9a3c, 2, {
+      speed: 160,
+      life: 0.35,
+      angle: back,
+      spread: 0.6,
+      length: 0.6,
+    });
+    this.grid.impulse(p.x, p.y, 70, 25 * dt * 60);
+  }
+
+  private shake(amount: number): void {
+    this.trauma = Math.min(1, this.trauma + amount);
+  }
+
+  private applyShake(): void {
+    // Squaring trauma makes small hits subtle and big hits dramatic.
+    const k = this.trauma * this.trauma * FX.maxShake;
+    const t = this.time * 60;
+    this.world.position.set(
+      this.worldX + k * Math.sin(t * 1.3) * Math.cos(t * 0.7),
+      this.worldY + k * Math.cos(t * 1.1) * Math.sin(t * 0.9),
+    );
+  }
+
+  private explodeEnemy(e: Enemy): void {
+    this.particles.burst(e.x, e.y, e.color, FX.enemyBurst, { speed: 480, life: 0.8 });
+    this.particles.burst(e.x, e.y, 0xffffff, 8, { speed: 300, life: 0.3 });
+    this.grid.impulse(e.x, e.y, 140, 500);
+    this.shake(0.18);
+    this.sfx.explode();
+  }
+
+  private explodePlayer(): void {
+    const p = this.player;
+    this.particles.burst(p.x, p.y, COLORS.player, FX.playerBurst, {
+      speed: 800,
+      life: 1.4,
+      length: 1.4,
+    });
+    this.particles.burst(p.x, p.y, 0xffffff, 40, { speed: 500, life: 0.6 });
+    this.grid.impulse(p.x, p.y, 380, 1400);
+    this.shake(0.9);
+    this.sfx.explode(true);
   }
 
   private spawnEnemy(): void {
@@ -253,6 +364,7 @@ export class Game {
     const e = new Enemy(kind, x, y);
     this.enemies.push(e);
     this.enemyLayer.addChild(e.gfx);
+    this.sfx.spawn();
   }
 
   private updateEnemies(dt: number): void {
@@ -269,6 +381,7 @@ export class Game {
           dead.add(e);
           spent.add(b);
           this.score += e.score;
+          this.explodeEnemy(e);
           break;
         }
       }
@@ -276,9 +389,12 @@ export class Game {
 
     const p = this.player;
     if (p.invuln <= 0) {
-      const hit = this.enemies.some((e) => e.active && !dead.has(e) && circlesHit(p, p.radius * 0.8, e, e.radius * 0.85));
+      const hit = this.enemies.some(
+        (e) => e.active && !dead.has(e) && circlesHit(p, p.radius * 0.8, e, e.radius * 0.85),
+      );
       if (hit) {
         this.lives -= 1;
+        this.explodePlayer();
         if (this.lives <= 0) {
           this.updateHud();
           this.gameOver();
@@ -286,7 +402,9 @@ export class Game {
         }
         // Clear the area around the ship so the player gets a fair restart.
         for (const e of this.enemies) {
-          if (dist2(e, p) < PLAYER.clearRadius ** 2) dead.add(e);
+          if (dead.has(e) || dist2(e, p) >= PLAYER.clearRadius ** 2) continue;
+          dead.add(e);
+          this.particles.burst(e.x, e.y, e.color, 20, { speed: 380, life: 0.6 });
         }
         p.invuln = PLAYER.invulnTime;
       }

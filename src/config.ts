@@ -4,7 +4,8 @@ export const ARENA = { width: 1280, height: 800 };
 
 export const COLORS = {
   background: 0x05050a,
-  arena: 0x2a3a6a,
+  arena: 0x3050c0,
+  arenaEdge: 0x6080ff,
   player: 0xffe14d,
   bullet: 0xfff6b0,
   drifter: 0xff3fd2,
@@ -42,4 +43,11 @@ export const SPAWN = {
   // Interval shrinks by this factor every second of play.
   rampPerSecond: 0.985,
   maxEnemies: 120,
+};
+
+export const FX = {
+  shakeDecay: 2.2, // trauma lost per second
+  maxShake: 18, // pixels at full trauma
+  enemyBurst: 40,
+  playerBurst: 160,
 };

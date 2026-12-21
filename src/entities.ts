@@ -59,6 +59,8 @@ export class Player {
 export class Bullet {
   life = BULLET.life;
   radius = BULLET.radius;
+  /** Set when the bullet left the arena this frame. */
+  hitWall = false;
   readonly gfx = new Graphics();
 
   constructor(
@@ -73,13 +75,14 @@ export class Bullet {
 
   /** Returns false once the bullet should be removed. */
   update(dt: number): boolean {
+    this.hitWall = false;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.life -= dt;
     this.gfx.position.set(this.x, this.y);
-    return (
-      this.life > 0 && this.x > 0 && this.x < ARENA.width && this.y > 0 && this.y < ARENA.height
-    );
+    const inside = this.x > 0 && this.x < ARENA.width && this.y > 0 && this.y < ARENA.height;
+    this.hitWall = !inside;
+    return this.life > 0 && inside;
   }
 }
 
@@ -92,6 +95,7 @@ export class Enemy {
   spawnTimer = ENEMY.spawnTime;
   readonly radius: number;
   readonly score: number;
+  readonly color: number;
   readonly gfx = new Graphics();
 
   constructor(
@@ -102,6 +106,7 @@ export class Enemy {
     const spec = ENEMY[kind];
     this.radius = spec.radius;
     this.score = spec.score;
+    this.color = kind === 'drifter' ? COLORS.drifter : COLORS.seeker;
     const r = this.radius;
     if (kind === 'drifter') {
       // Square that wanders and bounces off walls.

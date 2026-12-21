@@ -3,7 +3,7 @@
 The goal is a playable prototype that can go on a personal website. Each step
 ends with a playable build.
 
-## Step 1: Core loop
+## Step 1: Core loop (done)
 
 - Project setup: TypeScript, Vite, PixiJS, MIT license.
 - Triangle ship: WASD movement, aim with the mouse, hold the left mouse button
@@ -12,7 +12,7 @@ ends with a playable build.
 - Collisions, score, lives, and game over with restart.
 - Builds to a static folder you can open in a browser.
 
-## Step 2: Feel and juice
+## Step 2: Feel and juice (done)
 
 - Neon glow on all shapes.
 - Particle explosions and screen shake.
@@ -44,3 +44,10 @@ ends with a playable build.
 | License | MIT |
 | Player | Triangle |
 | Enemies | Geometric shapes; bosses are combinations of shapes |
+
+## Future features
+
+Ideas for after the four planned steps:
+
+- **Mobile support**: touch controls (for example twin virtual sticks) and a layout that fits phone screens.
+- **Levels with a progress meter**: each level shows a progress meter, and a boss appears at the end of the level.
