@@ -1,0 +1,56 @@
+// Keyboard and mouse state, read once per frame by the game.
+
+export class Input {
+  private keys = new Set<string>();
+  private pressed = new Set<string>();
+  mouseX = 0;
+  mouseY = 0;
+  mouseDown = false;
+  clicked = false;
+
+  constructor(target: HTMLElement) {
+    window.addEventListener('keydown', (e) => {
+      if (!this.keys.has(e.code)) this.pressed.add(e.code);
+      this.keys.add(e.code);
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+    });
+    window.addEventListener('keyup', (e) => this.keys.delete(e.code));
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.mouseDown = false;
+    });
+    target.addEventListener('pointermove', (e) => {
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+    });
+    target.addEventListener('pointerdown', (e) => {
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+      if (e.button === 0) {
+        this.mouseDown = true;
+        this.clicked = true;
+      }
+    });
+    window.addEventListener('pointerup', (e) => {
+      if (e.button === 0) this.mouseDown = false;
+    });
+    target.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
+  down(code: string): boolean {
+    return this.keys.has(code);
+  }
+
+  /** True only on the frame the key was first pressed. */
+  justPressed(code: string): boolean {
+    return this.pressed.has(code);
+  }
+
+  /** Call at the end of each frame. */
+  endFrame(): void {
+    this.pressed.clear();
+    this.clicked = false;
+  }
+}

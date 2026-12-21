@@ -1,0 +1,46 @@
+# Acute Peril: plan
+
+The goal is a playable prototype that can go on a personal website. Each step
+ends with a playable build.
+
+## Step 1: Core loop
+
+- Project setup: TypeScript, Vite, PixiJS, MIT license.
+- Triangle ship: WASD movement, aim with the mouse, hold the left mouse button
+  to fire.
+- Bounded arena with two enemy types (Drifter square and Seeker diamond).
+- Collisions, score, lives, and game over with restart.
+- Builds to a static folder you can open in a browser.
+
+## Step 2: Feel and juice
+
+- Neon glow on all shapes.
+- Particle explosions and screen shake.
+- A background grid that warps around explosions.
+- Generated sound effects (Web Audio API).
+
+## Step 3: Content
+
+- More enemy types with distinct behaviors.
+- Waves that get harder over time.
+- Power-ups.
+- A boss built from several shapes.
+
+## Step 4: Ship it
+
+- Title, pause, and game-over screens.
+- High score saved in the browser.
+- Optional music.
+- A production build ready to drop onto the website, with hosting notes.
+
+## Decisions so far
+
+| Decision | Choice |
+| --- | --- |
+| Name | Acute Peril |
+| Rendering | PixiJS |
+| Language and build | TypeScript and Vite |
+| Assets | Shapes drawn in code; generated sound; at most one music file |
+| License | MIT |
+| Player | Triangle |
+| Enemies | Geometric shapes; bosses are combinations of shapes |
