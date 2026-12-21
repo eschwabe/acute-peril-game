@@ -29,7 +29,21 @@ static page on a personal website.
 | Q (while paused) | Quit to the title screen |
 | Esc (game over) | Back to the title screen |
 
-Gamepad and touch support are possible later additions, not part of version 1.
+On phones and tablets (or after the first touch) the game shows touch
+controls instead:
+
+| Touch | Action |
+| --- | --- |
+| Left half of the screen | Floating move stick (appears where the thumb lands) |
+| Right half of the screen | Floating aim stick; fires while held |
+| Star button, bottom right | Bomb |
+| Buttons, top right | Pause, mute, music |
+| Tap | Start, resume, play again |
+| Quit button (while paused) | Quit to the title screen |
+
+In portrait the arena is turned on its side so it fills the screen; the move
+stick still moves the ship in the direction the thumb pushes. Gamepad support
+is a possible later addition.
 
 ## Player
 

@@ -28,6 +28,18 @@ Then open the URL Vite prints (usually http://localhost:5173).
 - **N**: music on or off
 - **Q** (while paused): quit to the title screen
 
+On a phone or tablet:
+
+- **Left thumb** (anywhere on the left half): move
+- **Right thumb** (anywhere on the right half): aim and fire while held
+- **Star button** (bottom right): bomb
+- **Pause, sound and music buttons** (top right)
+- **Tap** to start, resume, or play again; **Quit** on the pause screen
+
+The game works in portrait and landscape. To try it on a phone during
+development, run `npx vite --host` and open the network URL Vite prints on a
+phone on the same Wi-Fi.
+
 ## Build for the web
 
 ```sh
@@ -55,11 +67,11 @@ To show the game inside another page, embed it with an iframe:
 
 Notes:
 
-- Sound starts after the first click, because browsers block audio until
-  the player interacts with the page.
+- Sound starts after the first click or tap, because browsers block audio
+  until the player interacts with the page.
 - High scores are stored in the player's browser (localStorage), per site.
-- The game needs WebGL, which every current desktop browser supports. It
-  is built for mouse and keyboard; touch controls are on the future list.
+- The game needs WebGL, which every current desktop and mobile browser
+  supports. It plays with mouse and keyboard or with touch.
 - Any static host works, including GitHub Pages, Netlify, Cloudflare Pages
   or plain shared hosting.
 - Add `?wave=N` to the URL to jump to a later wave when testing.
