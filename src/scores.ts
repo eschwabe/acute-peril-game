@@ -2,8 +2,17 @@
 
 export interface ScoreEntry {
   score: number;
+  /** Level reached. Missing in scores saved before levels existed. */
+  level?: number;
+  /** Overall wave count (boss fights included), kept for older saves. */
   wave: number;
   date: string; // YYYY-MM-DD
+}
+
+/** Level reached; older saves only have a wave, with a boss every 5th. */
+export function levelOf(e: ScoreEntry): number {
+  if (typeof e.level === 'number') return e.level;
+  return typeof e.wave === 'number' ? Math.max(1, Math.ceil(e.wave / 5)) : 1;
 }
 
 const KEY = 'acute-peril.scores.v1';
@@ -22,13 +31,13 @@ export function loadScores(): ScoreEntry[] {
 }
 
 /** Record a finished run. Returns its rank (0 = best), or -1 if it didn't place. */
-export function addScore(score: number, wave: number): number {
+export function addScore(score: number, level: number, wave: number): number {
   if (score <= 0) return -1;
   const list = loadScores();
   const d = new Date();
   const pad = (n: number) => n.toString().padStart(2, '0');
   const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const entry: ScoreEntry = { score, wave, date };
+  const entry: ScoreEntry = { score, level, wave, date };
   list.push(entry);
   list.sort((a, b) => b.score - a.score);
   const rank = list.indexOf(entry);
@@ -45,9 +54,9 @@ export function formatScores(list: ScoreEntry[], highlight = -1): string {
   if (list.length === 0) return 'No high scores yet';
   return list
     .map((e, i) => {
-      const line = `${i + 1}.  ${e.score.toString().padStart(8, ' ')}   WAVE ${e.wave
+      const line = `${i + 1}.  ${e.score.toString().padStart(8, ' ')}   LEVEL ${levelOf(e)
         .toString()
-        .padEnd(3, ' ')}  ${e.date}`;
+        .padEnd(3, ' ')}  ${e.date ?? ''}`;
       return i === highlight ? `> ${line} <` : `  ${line}  `;
     })
     .join('\n');
