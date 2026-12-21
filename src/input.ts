@@ -7,6 +7,7 @@ export class Input {
   mouseY = 0;
   mouseDown = false;
   clicked = false;
+  rightClicked = false;
 
   constructor(target: HTMLElement) {
     window.addEventListener('keydown', (e) => {
@@ -31,6 +32,8 @@ export class Input {
       if (e.button === 0) {
         this.mouseDown = true;
         this.clicked = true;
+      } else if (e.button === 2) {
+        this.rightClicked = true;
       }
     });
     window.addEventListener('pointerup', (e) => {
@@ -57,5 +60,6 @@ export class Input {
   endFrame(): void {
     this.pressed.clear();
     this.clicked = false;
+    this.rightClicked = false;
   }
 }
