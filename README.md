@@ -93,6 +93,19 @@ Notes:
   `?level=N&wave=5` to go straight to that level's boss. The older
   `?wave=N` still works (it counts waves and boss fights across levels).
 
+## Tests
+
+```sh
+npm test                                 # unit tests for the game rules
+npx playwright install chromium webkit   # once, before the first test:e2e
+npm run test:e2e                         # plays the built game in real browsers
+```
+
+The end-to-end tests run the game in Chrome, in WebKit (Safari's engine) and at
+iPhone size with touch. Add `-- --project=webkit` to run just one of them:
+`chromium`, `webkit` or `iphone`. GitHub Actions runs everything on each pull
+request; if an end-to-end test fails, the run has a report with screenshots.
+
 ## Docs
 
 - [Plan](docs/PLAN.md): the four-step roadmap.
