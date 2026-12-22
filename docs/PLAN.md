@@ -98,6 +98,15 @@ ends with a playable build.
 - The HUD shows the multiplier and the progress to the next step, and changes
   also pop up beside the ship.
 
+## Dash (done)
+
+- Shift or E, or a chevron button on touch screens, makes the ship burst
+  through enemies and destroy everything in its path.
+- The ship can't be hurt during the dash or for a moment after it. The dash
+  also damages bosses.
+- It recharges in 1.3 seconds, shown by an arc around the ship and on the
+  touch button.
+
 ## Future features
 
 Ideas for after the four planned steps:
@@ -105,7 +114,7 @@ Ideas for after the four planned steps:
 - **Mobile support** (done): touch controls (for example twin virtual sticks) and a layout that fits phone screens.
 - **Levels with a progress meter** (done): each level shows a progress meter, and a boss appears at the end of the level.
 - **Score multiplier** (done): enemies drop small shards that raise a score multiplier; dying resets it.
-- **Dash**: a quick burst through enemies with a short cooldown.
+- **Dash** (done): a quick burst through enemies with a short cooldown.
 - **Upgrade picks**: after each boss, choose one of three upgrades, such as ricochet shots, a wingman or a faster ship.
 - **A unique boss for each level**: bosses that split apart, fire lasers or reshape the arena, instead of a tougher Hexarch every time.
 - **Arena hazards**: gravity wells that bend bullets and the grid, or walls that close in.

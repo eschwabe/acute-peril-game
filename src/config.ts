@@ -13,6 +13,7 @@ export const COLORS = {
   text: 0xffffff,
   shield: 0x4db8ff,
   shard: 0xb8ff3d,
+  dash: 0xff9a3c,
 };
 
 export const PLAYER = {
@@ -23,6 +24,21 @@ export const PLAYER = {
   lives: 3,
   invulnTime: 2.5,
   clearRadius: 220,
+};
+
+export const DASH = {
+  speed: 1500,
+  time: 0.18,
+  // Seconds from the end of one dash until the next is ready.
+  cooldown: 1.3,
+  // Still safe for this long after a dash, to steer clear of what's left.
+  grace: 0.2,
+  // Enemies this close to the ship's path are destroyed.
+  radius: 26,
+  // Damage to each boss part the dash passes through, once per dash.
+  bossDamage: 5,
+  // A press this long before the dash is ready still counts.
+  buffer: 0.15,
 };
 
 export const BULLET = {

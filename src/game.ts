@@ -1,13 +1,13 @@
-import { Application, BlurFilter, Container, Graphics, Text, TextStyle } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, Rectangle, Text, TextStyle } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { Boss } from './boss';
-import { ARENA, BOMB, BULLET, COLORS, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, WAVES } from './config';
+import { ARENA, BOMB, BULLET, COLORS, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, WAVES } from './config';
 import { Enemy, type EnemyKind } from './enemies';
-import { Bullet, EnemyShot, Player } from './entities';
+import { Bullet, Echo, EnemyShot, Player } from './entities';
 import { WarpGrid } from './grid';
 import { Input } from './input';
-import { circlesHit, clamp, dist2, rand, type Vec } from './math';
+import { circlesHit, clamp, dist2, pathHit, rand, type Vec } from './math';
 import { LevelMeter, type MeterView } from './meter';
 import { Particles } from './particles';
 import { addScore, formatScores, loadScores } from './scores';
@@ -72,6 +72,7 @@ export class Game {
   private enemies: Enemy[] = [];
   private pickups: PowerUp[] = [];
   private shards: Shard[] = [];
+  private echoes: Echo[] = [];
   private boss: Boss | null = null;
 
   private state: State = 'title';
@@ -84,6 +85,10 @@ export class Game {
   private powers = { spread: 0, rapid: 0 };
   private time = 0;
   private fireCooldown = 0;
+  /** Time left for an early dash press to still count. */
+  private dashBuffer = 0;
+  /** Boss parts the current dash has already hit. */
+  private readonly dashHits = new Set<object>();
   private overTimer = 0;
   private trauma = 0;
   private worldX = 0;
@@ -138,6 +143,9 @@ export class Game {
       this.bulletLayer,
       this.player.gfx,
     );
+    // Particles don't count toward a container's bounds, so without this the
+    // filter would cut sparks off just past the outermost ship or bullet.
+    glowLayer.boundsArea = new Rectangle(-60, -60, ARENA.width + 120, ARENA.height + 120);
     glowLayer.filters = [
       new AdvancedBloomFilter({
         threshold: 0.2,
@@ -270,6 +278,7 @@ export class Game {
     if (import.meta.env.DEV) {
       (window as unknown as Record<string, unknown>).__peril = {
         killAll: () => this.clearEnemies(),
+        spawn: (kind: EnemyKind, x: number, y: number) => !!this.spawnEnemy(kind, x, y, 0),
         givePower: (kind: PowerKind) => this.collect(kind),
         hurtBoss: (damage: number) => {
           if (!this.boss) return false;
@@ -291,6 +300,7 @@ export class Game {
           multiplierProgress: this.multiplier.progress,
           shards: this.shards.map((s) => ({ x: s.x, y: s.y })),
           player: { x: this.player.x, y: this.player.y },
+          dashCharge: this.player.dashCharge,
           lives: this.lives,
           bombs: this.bombs,
         }),
@@ -436,11 +446,12 @@ export class Game {
   /** The controls line for menus: keyboard and mouse, or touch. */
   private controlsHelp(): string {
     if (this.touch.active) {
-      return 'Left thumb  move\nRight thumb  aim + fire\n✦ button  bomb';
+      return 'Left thumb  move\nRight thumb  aim + fire\n» button  dash  ·  ✦ button  bomb';
     }
     return (
       'WASD move  ·  mouse aim  ·  hold click fire\n' +
-      'Space / right click bomb  ·  P pause  ·  M mute  ·  N music'
+      'Shift / E dash through enemies  ·  Space / right click bomb\n' +
+      'P pause  ·  M mute  ·  N music'
     );
   }
 
@@ -568,12 +579,14 @@ export class Game {
     for (const s of this.shots) s.gfx.destroy();
     for (const p of this.pickups) p.gfx.destroy();
     for (const s of this.shards) s.gfx.destroy();
+    for (const e of this.echoes) e.gfx.destroy();
     this.boss?.gfx.destroy({ children: true });
     this.enemies = [];
     this.bullets = [];
     this.shots = [];
     this.pickups = [];
     this.shards = [];
+    this.echoes = [];
     this.multPopupTimer = 0;
     this.multPopup.visible = false;
     this.boss = null;
@@ -588,6 +601,7 @@ export class Game {
     this.bombs = BOMB.start;
     this.powers = { spread: 0, rapid: 0 };
     this.fireCooldown = 0;
+    this.dashBuffer = 0;
     this.wave = null;
     this.waveDone = false;
     this.clearTimer = 0;
@@ -618,7 +632,8 @@ export class Game {
         ? `Tap to resume\n\n${this.controlsHelp()}`
         : 'P or click to resume  ·  Q to quit\n\n' +
             'WASD move  ·  mouse aim  ·  hold click fire\n' +
-            'Space / right click bomb  ·  M mute  ·  N music',
+            'Shift / E dash  ·  Space / right click bomb\n' +
+            'M mute  ·  N music',
     );
   }
 
@@ -710,6 +725,11 @@ export class Game {
 
     if (this.state !== 'paused') {
       this.particles.update(dt);
+      this.echoes = this.echoes.filter((e) => {
+        if (e.update(dt)) return true;
+        e.gfx.destroy();
+        return false;
+      });
       this.grid.update(dt);
       this.trauma = Math.max(0, this.trauma - FX.shakeDecay * dt);
       this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.5);
@@ -755,16 +775,33 @@ export class Game {
       let dir = { x: Math.cos(p.angle), y: Math.sin(p.angle) };
       if (touch.aiming) dir = this.screenToArena(touch.aimX, touch.aimY);
       else if (touch.moveX || touch.moveY) dir = move;
-      aim = { x: p.x + dir.x * 100, y: p.y + dir.y * 100 };
+      // Far away, so moving this frame (a dash above all) can't skew the angle.
+      aim = { x: p.x + dir.x * 1e5, y: p.y + dir.y * 1e5 };
     }
-    this.player.update(dt, move.x, move.y, aim);
-    this.shipTrail(dt);
+    if (
+      input.justPressed('ShiftLeft') ||
+      input.justPressed('ShiftRight') ||
+      input.justPressed('KeyE') ||
+      touch.justPressed('dash')
+    ) {
+      this.dashBuffer = DASH.buffer;
+    }
+    if (this.dashBuffer > 0 && p.dash(move.x, move.y)) {
+      this.dashBuffer = 0;
+      this.startDash();
+    }
+    this.dashBuffer = Math.max(0, this.dashBuffer - dt);
+    const charging = p.dashCharge < 1;
+    p.update(dt, move.x, move.y, aim);
+    if (charging && p.dashCharge >= 1) this.sfx.dashReady();
+    if (p.dashed) this.dashTrail();
+    else this.shipTrail(dt);
 
     this.powers.spread = Math.max(0, this.powers.spread - dt);
     this.powers.rapid = Math.max(0, this.powers.rapid - dt);
 
     this.fireCooldown -= dt;
-    if ((input.mouseDown || touch.firing) && this.fireCooldown <= 0) {
+    if ((input.mouseDown || touch.firing) && this.fireCooldown <= 0 && !p.dashing) {
       this.fireCooldown = this.powers.rapid > 0 ? POWERUP.rapidInterval : BULLET.fireInterval;
       this.fire();
     }
@@ -830,6 +867,7 @@ export class Game {
     t.setButton('mute', true, !this.sfx.muted);
     t.setButton('music', true, this.sfx.musicOn);
     t.setButton('bomb', playing, this.bombs > 0, this.bombs);
+    t.setButton('dash', playing, this.player.dashCharge >= 1, this.player.dashCharge);
     t.setButton('quit', this.state === 'paused');
     t.draw(this.time);
   }
@@ -1082,7 +1120,7 @@ export class Game {
   private collectShards(): void {
     const p = this.player;
     this.shards = this.shards.filter((s) => {
-      if (!circlesHit(p, p.radius, s, s.radius)) return true;
+      if (!pathHit(p.from, p, p.radius, s, s.radius)) return true;
       s.gfx.destroy();
       if (this.multiplier.add()) {
         this.multPop = 1;
@@ -1152,6 +1190,49 @@ export class Game {
     this.shake(0.7);
     this.flashAlpha = 0.6;
     this.sfx.explode(true);
+  }
+
+  private startDash(): void {
+    const p = this.player;
+    this.dashHits.clear();
+    this.particles.burst(p.x, p.y, COLORS.dash, 24, { speed: 420, life: 0.4 });
+    this.grid.impulse(p.x, p.y, 160, 500);
+    this.shake(0.15);
+    this.sfx.dash();
+  }
+
+  /** Echoes of the ship and sparks along the stretch dashed this frame. */
+  private dashTrail(): void {
+    const p = this.player;
+    const dx = p.x - p.from.x;
+    const dy = p.y - p.from.y;
+    const back = Math.atan2(-dy, -dx);
+    const steps = Math.max(1, Math.round(Math.hypot(dx, dy) / 30));
+    for (let i = 0; i < steps; i++) {
+      const x = p.from.x + (dx * i) / steps;
+      const y = p.from.y + (dy * i) / steps;
+      const e = new Echo(x, y, p.angle);
+      this.echoes.push(e);
+      this.pickupLayer.addChild(e.gfx);
+      this.particles.burst(x, y, COLORS.dash, 4, { speed: 260, life: 0.4, angle: back, spread: 1 });
+    }
+    this.grid.impulse(p.x, p.y, 110, 220);
+  }
+
+  /** Destroy every enemy along this frame's stretch of a dash. */
+  private dashThrough(dead: Set<Enemy>): void {
+    const p = this.player;
+    if (this.boss) {
+      const hits = this.boss.ram(p.from, p, DASH.radius, DASH.bossDamage, this.dashHits);
+      if (hits.length) this.shake(0.2);
+      for (const hit of hits) this.onBossHit(hit);
+    }
+    for (const e of this.enemies) {
+      if (!e.active || dead.has(e) || !pathHit(p.from, p, DASH.radius, e, e.radius)) continue;
+      e.damage(e.hp);
+      dead.add(e);
+      this.killEnemy(e);
+    }
   }
 
   private shipTrail(dt: number): void {
@@ -1299,8 +1380,9 @@ export class Game {
     }
 
     const p = this.player;
+    if (p.dashed) this.dashThrough(dead);
     for (const pu of this.pickups) {
-      if (pu.life > 0 && circlesHit(p, p.radius * 1.5, pu, pu.radius)) {
+      if (pu.life > 0 && pathHit(p.from, p, p.radius * 1.5, pu, pu.radius)) {
         pu.life = 0;
         this.collect(pu.kind);
       }
@@ -1308,7 +1390,7 @@ export class Game {
 
     this.collectShards();
 
-    if (p.invuln <= 0) {
+    if (!p.safe) {
       const pr = p.radius * 0.8;
       const hitEnemy = this.enemies.some(
         (e) => e.active && !dead.has(e) && circlesHit(p, pr, e, e.radius * 0.85),
