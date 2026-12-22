@@ -96,7 +96,7 @@ test('game over saves a high score that survives a reload', async ({ page }) => 
           if (state === 'playing') window.__peril.spawn('seeker', player.x, player.y);
           return state;
         }),
-      { message: 'the run ends', timeout: 60_000 },
+      { message: 'the run ends', timeout: 120_000 },
     )
     .toBe('over');
   const { score } = await info(page);

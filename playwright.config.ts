@@ -11,8 +11,10 @@ const desktop = { viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 };
 
 export default defineConfig({
   testDir: 'tests/e2e',
-  timeout: 90_000,
-  expect: { timeout: 20_000 },
+  // The game runs in slow motion below 20 frames a second, as it does on CI
+  // machines, so a few seconds of play can take much longer.
+  timeout: 180_000,
+  expect: { timeout: 60_000 },
   forbidOnly: CI,
   // Each page renders WebGL on the CPU; more at once only slows them all down.
   workers: 1,
