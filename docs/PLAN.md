@@ -115,6 +115,14 @@ ends with a playable build.
 - Pick with a tap, a click or the keyboard. The pause screen lists the run's
   upgrades.
 
+## Unique bosses (done)
+
+- Each level ends with its own boss: the Hexarch, the Crossbeam (sweeping
+  lasers), the Shattergon (splits apart), the Orrery (a sun with moons) and
+  the Apex (charges, and closes the arena walls in).
+- Overdrive levels bring the five back in order, tougher each time.
+- The level meter shows the shape of the boss waiting at the end.
+
 ## Future features
 
 Ideas for after the four planned steps:
@@ -124,5 +132,5 @@ Ideas for after the four planned steps:
 - **Score multiplier** (done): enemies drop small shards that raise a score multiplier; dying resets it.
 - **Dash** (done): a quick burst through enemies with a short cooldown.
 - **Upgrade picks** (done): after each boss, choose one of three upgrades, such as ricochet shots, a wingman or a faster ship.
-- **A unique boss for each level**: bosses that split apart, fire lasers or reshape the arena, instead of a tougher Hexarch every time.
+- **A unique boss for each level** (done): bosses that split apart, fire lasers or reshape the arena, instead of a tougher Hexarch every time.
 - **Arena hazards**: gravity wells that bend bullets and the grid, or walls that close in.
