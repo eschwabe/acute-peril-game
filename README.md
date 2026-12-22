@@ -15,6 +15,9 @@ Dash to burst through enemies unharmed, then wait a moment for it to recharge.
 After each boss, choose one of three upgrades that last for the rest of the
 run: bouncing shots, a wingman, a faster ship and more.
 
+From the second level on, watch for gravity wells that bend your shots and walls
+that close in.
+
 Built with [PixiJS](https://pixijs.com), TypeScript, and Vite. Every shape is
 drawn in code, so there are no image assets.
 

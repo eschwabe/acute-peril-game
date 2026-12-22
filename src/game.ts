@@ -2,11 +2,12 @@ import { Application, BlurFilter, Container, Graphics, Rectangle, Text, TextStyl
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { bossName, bossSpec, createBoss, type Beam, type Boss, type BossHit, type BossSound } from './bosses';
-import { ARENA, BOMB, BULLET, COLORS, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WAVES } from './config';
+import { ARENA, BOMB, BULLET, COLORS, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WALLS, WAVES, WELL } from './config';
 import { Enemy, type EnemyKind } from './enemies';
 import { Bullet, Echo, EnemyShot, Player, Wingman } from './entities';
 import { FIELD } from './field';
 import { WarpGrid } from './grid';
+import { GravityWell, wellSpot } from './hazards';
 import { Input } from './input';
 import { circlesHit, clamp, dist2, pathHit, rand, type Vec } from './math';
 import { LevelMeter, type MeterView } from './meter';
@@ -19,6 +20,7 @@ import { Upgrades, type UpgradeId } from './upgrades';
 import { safeArea, type Insets } from './viewport';
 import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
 import {
+  AUTHORED_LEVELS,
   fromStage,
   levelSpec,
   planWave,
@@ -79,6 +81,14 @@ export class Game {
   private shards: Shard[] = [];
   private echoes: Echo[] = [];
   private wingmen: Wingman[] = [];
+  private wells: GravityWell[] = [];
+  /** Counts down to the wave's next gravity well. */
+  private wellTimer = 0;
+  /** Counts down to the walls' next move, in or out. */
+  private wallTimer = 0;
+  private wallsIn = false;
+  /** Hazards already named in a banner this run. */
+  private readonly introduced = new Set<string>();
   private boss: Boss | null = null;
 
   private state: State = 'title';
@@ -324,6 +334,16 @@ export class Game {
           for (const hit of this.boss.bomb(damage)) this.onBossHit(hit);
           return true;
         },
+        /** Run the game by hand, `frames` ticks at a time, with its clock stopped. */
+        step: (frames: number, dt = 1 / 60) => {
+          this.app.ticker.stop();
+          for (let i = 0; i < frames; i++) this.tick(dt);
+        },
+        render: () => this.app.render(),
+        toScreen: (x: number, y: number) => {
+          const p = this.world.toGlobal({ x, y });
+          return { x: p.x, y: p.y };
+        },
         info: () => ({
           state: this.state,
           level: this.level,
@@ -355,6 +375,7 @@ export class Game {
           upgrades: this.upgrades.summary(),
           bullets: this.bullets.length,
           wingmen: this.wingmen.length,
+          wells: this.wells.map((w) => ({ x: w.x, y: w.y, active: w.active })),
         }),
       };
     }
@@ -639,6 +660,7 @@ export class Game {
     for (const s of this.shards) s.gfx.destroy();
     for (const e of this.echoes) e.gfx.destroy();
     for (const w of this.wingmen) w.gfx.destroy();
+    for (const w of this.wells) w.gfx.destroy({ children: true });
     this.boss?.gfx.destroy({ children: true });
     this.enemies = [];
     this.bullets = [];
@@ -647,16 +669,19 @@ export class Game {
     this.shards = [];
     this.echoes = [];
     this.wingmen = [];
+    this.wells = [];
     this.multPopupTimer = 0;
     this.multPopup.visible = false;
     this.boss = null;
     FIELD.reset();
+    this.wallsIn = false;
   }
 
   private start(): void {
     this.clearEntities();
     this.upgrades.reset();
     this.syncUpgrades();
+    this.introduced.clear();
     this.shotCount = 0;
     this.score = 0;
     this.multiplier.reset();
@@ -873,6 +898,7 @@ export class Game {
       this.startDash();
     }
     this.dashBuffer = Math.max(0, this.dashBuffer - dt);
+    this.updateWells(dt);
     const charging = p.dashCharge < 1;
     p.update(dt, move.x, move.y, aim);
     if (charging && p.dashCharge >= 1) this.sfx.dashReady();
@@ -926,6 +952,7 @@ export class Game {
     this.multPop = Math.max(0, this.multPop - dt * 4);
 
     this.updateWaves(dt);
+    this.updateHazards(dt);
     this.updateEnemies(dt);
     this.boss?.update(dt, this.player, {
       shoot: (x, y, vx, vy) => this.addShot(x, y, vx, vy),
@@ -972,6 +999,9 @@ export class Game {
     this.waveTime = 0;
     this.groupIndex = 0;
     this.groupTimer = 0.5;
+    this.closeHazards();
+    this.wellTimer = WELL.delay;
+    this.wallTimer = WALLS.delay;
     this.speedScale = levelSpec(this.level).speed;
     this.meter.boss = bossSpec(this.level);
     if (this.upgrades.level('autoShield')) this.player.shield = true;
@@ -1013,6 +1043,7 @@ export class Game {
       : this.enemies.length <= WAVES.leftoverEnemies || this.waveTime > WAVES.maxTime;
     if (!done) return;
     this.waveDone = true;
+    this.closeHazards();
     if (wave.boss) {
       this.clearTimer = LEVELS.clearTime;
       this.clearShown = false;
@@ -1223,6 +1254,125 @@ export class Game {
     for (const e of this.enemies) e.update(dt, ctx);
   }
 
+  // -------------------------------------------------------------- hazards
+
+  /** Send in the hazards this wave plans, for as long as it lasts. */
+  private updateHazards(dt: number): void {
+    const wave = this.wave;
+    if (!wave || this.waveDone) return;
+    if (wave.wells > 0) {
+      if (this.wells.length === 0) this.wellTimer -= dt;
+      if (this.wellTimer <= 0) {
+        this.wellTimer = WELL.gap;
+        for (let i = 0; i < wave.wells; i++) this.openWell();
+      }
+    }
+    if (wave.walls) {
+      this.wallTimer -= dt;
+      if (this.wallTimer <= 0) this.moveWalls();
+    }
+  }
+
+  private openWell(): void {
+    const at = wellSpot(this.player, this.wells);
+    const w = new GravityWell(at.x, at.y);
+    this.wells.push(w);
+    this.pickupLayer.addChild(w.gfx);
+    this.sfx.well();
+    this.introduce('GRAVITY WELL');
+  }
+
+  /** Close the walls in from two opposite sides, or from all four, or open them. */
+  private moveWalls(): void {
+    this.wallsIn = !this.wallsIn;
+    this.wallTimer = this.wallsIn ? WALLS.warnTime + WALLS.hold : WALLS.gap;
+    if (!this.wallsIn) {
+      FIELD.open();
+      return;
+    }
+    const side = { left: WALLS.x, right: WALLS.x };
+    const top = { top: WALLS.y, bottom: WALLS.y };
+    // All four at once only past the authored levels, and not around wells.
+    const all = this.level > AUTHORED_LEVELS && !this.wave?.wells;
+    const shapes = all ? [{ ...side, ...top }] : [side, top];
+    FIELD.close(shapes[Math.floor(Math.random() * shapes.length)], WALLS.warnTime);
+    this.sfx.alarm();
+    this.introduce('WALLS CLOSING');
+  }
+
+  /** Name a hazard the first time it turns up in a run. */
+  private introduce(name: string): void {
+    if (this.introduced.has(name)) return;
+    this.introduced.add(name);
+    // Small text only, so it doesn't hide what it names.
+    this.showBanner('', COLORS.text, name);
+  }
+
+  /** Put an end to every hazard, as when a wave is over. */
+  private closeHazards(): void {
+    for (const w of this.wells) w.close();
+    if (this.wallsIn) FIELD.open();
+    this.wallsIn = false;
+  }
+
+  /** Age the wells and let them pull on everything loose in the arena. */
+  private updateWells(dt: number): void {
+    this.wells = this.wells.filter((w) => {
+      if (w.update(dt, this.time)) return true;
+      w.gfx.destroy({ children: true });
+      return false;
+    });
+    const p = this.player;
+    for (const w of this.wells) {
+      if (!w.active) continue;
+      this.grid.impulse(w.x, w.y, WELL.reach, -WELL.gridPull * dt);
+      if (Math.random() < dt * 40) this.wellSpark(w);
+      if (!p.dashing) {
+        const g = w.pull(p, WELL.shipPull);
+        p.vx += g.x * dt;
+        p.vy += g.y * dt;
+      }
+      for (const b of this.bullets) {
+        if (w.bend(b, WELL.shotPull, dt)) b.gfx.rotation = Math.atan2(b.vy, b.vx);
+        if (w.swallows(b, 0)) b.life = 0;
+      }
+      for (const s of this.shots) {
+        w.bend(s, WELL.shotPull * 0.1, dt);
+        if (w.swallows(s, 0)) s.life = 0;
+      }
+      for (const o of [...this.enemies.filter((e) => e.active), ...this.shards]) {
+        const g = w.pull(o, WELL.drift);
+        o.x += g.x * dt;
+        o.y += g.y * dt;
+      }
+      for (const s of this.shards) if (w.swallows(s, 0)) s.life = 0;
+      this.swallowEnemies(w);
+    }
+  }
+
+  /** A spark that spirals in from around a well. */
+  private wellSpark(w: GravityWell): void {
+    const a = rand(0, Math.PI * 2);
+    const d = rand(90, 170);
+    this.particles.burst(w.x + Math.cos(a) * d, w.y + Math.sin(a) * d, WELL.color, 1, {
+      speed: 420,
+      life: 0.6,
+      angle: a + Math.PI * 0.8,
+      spread: 0.2,
+    });
+  }
+
+  /** Enemies that drift into a well's core are gone, without points or shards. */
+  private swallowEnemies(w: GravityWell): void {
+    this.enemies = this.enemies.filter((e) => {
+      if (!e.active || !w.swallows(e, 0)) return true;
+      this.tally(e);
+      this.explodeEnemy(e, true);
+      e.gfx.destroy();
+      return false;
+    });
+  }
+
   // --------------------------------------------------------------- combat
 
   private fire(): void {
@@ -1343,6 +1493,7 @@ export class Game {
     this.enemies = [];
     for (const s of this.shots) s.gfx.destroy();
     this.shots = [];
+    for (const w of this.wells) w.close();
     if (this.boss) {
       for (const hit of this.boss.bomb(BOMB.bossDamage)) this.onBossHit(hit);
     }
@@ -1565,7 +1716,8 @@ export class Game {
       const hitBoss =
         this.boss?.hazards().some((part) => circlesHit(p, pr, part, part.r)) ||
         this.boss?.beams.some((b) => b.live && beamHits(b, p, pr));
-      if (hitEnemy || hitShot || hitBoss) {
+      const hitWell = this.wells.some((w) => w.swallows(p, pr * 0.5));
+      if (hitEnemy || hitShot || hitBoss || hitWell) {
         if (!this.playerHit(dead)) return;
       }
     }

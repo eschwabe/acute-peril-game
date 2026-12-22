@@ -130,6 +130,43 @@ export const WAVES = {
   maxEnemies: 140,
 };
 
+export const WALLS = {
+  // How far they come in from the sides, and from the top and bottom.
+  x: 230,
+  y: 150,
+  warnTime: 1.5,
+  // Seconds they stay in (counting the way there), and out between squeezes.
+  hold: 11,
+  gap: 6,
+  // Seconds into a wave before they first move.
+  delay: 3.5,
+};
+
+export const WELL = {
+  color: 0xb14dff,
+  coreRadius: 24,
+  // How far its pull is felt.
+  reach: 280,
+  // Seconds it fades in, harmless, before it starts to pull.
+  warnTime: 1.4,
+  life: 13,
+  // Seconds into a wave before the first one, and between one and the next.
+  delay: 3,
+  gap: 5,
+  // Strongest pull, at the core. The ship's own thrust (PLAYER.accel) is well
+  // over twice this, so it can always fly out.
+  shipPull: 1100,
+  shotPull: 5200,
+  // Enemies and shards drift in at up to this speed.
+  drift: 95,
+  gridPull: 9000,
+  // Closest it opens to the arena's sides, and to the ship if there's room.
+  // The walls can close in without reaching one.
+  edgeX: 300,
+  edgeY: 220,
+  clearance: 330,
+};
+
 export const FX = {
   shakeDecay: 2.2, // trauma lost per second
   maxShake: 18, // pixels at full trauma

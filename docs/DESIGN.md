@@ -160,6 +160,30 @@ Defeating a boss destroys its remaining minions, opens the walls, and awards
 points, an extra life and two power-ups. During the fight the level meter
 becomes its health bar.
 
+## Arena hazards
+
+Hazards join some waves from level 2 on. They end with the wave, so none are
+left when a boss arrives.
+
+| Level | Gravity wells | Closing walls |
+| --- | --- | --- |
+| 1 | - | - |
+| 2 | Waves 2 and 4 | - |
+| 3 | - | Waves 2 and 4 |
+| 4 | Waves 2 and 4 | Wave 3 |
+| 5 | Waves 1, 3 and 4 | Waves 2 and 4 |
+| Overdrive | Same as level 5, two at a time | Same as level 5; all four sides in wave 2 |
+
+- **Gravity well.** Fades in for 1.4 seconds, harmless, then pulls for 13
+  seconds. It drags the ship, enemies and shards in, bends shots and bows the
+  grid. The ship's thrust always beats the pull. Touching the core costs a
+  life. Enemies, shards and shots that reach it are swallowed, without points.
+  A dash is immune to the pull and the core, and a bomb closes every well.
+- **Closing walls.** The same solid, harmless walls as the Apex's. A flashing
+  line shows where they will stop, then two opposite sides move in and
+  stay for about 10 seconds. Ricochet shots bounce off them.
+- The first of each kind in a run is named on screen.
+
 ## Levels and difficulty
 
 - The game is a series of numbered levels. Each level is 4 waves and then a

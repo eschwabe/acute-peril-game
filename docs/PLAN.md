@@ -123,6 +123,13 @@ ends with a playable build.
 - Overdrive levels bring the five back in order, tougher each time.
 - The level meter shows the shape of the boss waiting at the end.
 
+## Arena hazards (done)
+
+- Gravity wells, from level 2, pull on the ship, enemies and shards, bend
+  shots and swallow whatever touches their core.
+- Walls that close in for a while, from level 3, using the same moving walls
+  as the Apex boss.
+
 ## Future features
 
 Ideas for after the four planned steps:
@@ -133,4 +140,4 @@ Ideas for after the four planned steps:
 - **Dash** (done): a quick burst through enemies with a short cooldown.
 - **Upgrade picks** (done): after each boss, choose one of three upgrades, such as ricochet shots, a wingman or a faster ship.
 - **A unique boss for each level** (done): bosses that split apart, fire lasers or reshape the arena, instead of a tougher Hexarch every time.
-- **Arena hazards**: gravity wells that bend bullets and the grid, or walls that close in.
+- **Arena hazards** (done): gravity wells that bend bullets and the grid, or walls that close in.

@@ -15,6 +15,8 @@ export interface Info {
   bombs: number;
   upgrades: string[];
   bullets: number;
+  field: { left: number; top: number; right: number; bottom: number };
+  wells: { x: number; y: number; active: boolean }[];
 }
 
 interface Peril {
@@ -23,6 +25,8 @@ interface Peril {
   spawn(kind: string, x: number, y: number): boolean;
   hurtBoss(damage: number): boolean;
   goTo(level: number, wave?: number): void;
+  /** Stop the clock and run this many ticks by hand. */
+  step(frames: number, dt?: number): void;
 }
 
 declare global {
