@@ -5,7 +5,7 @@ ends with a playable build.
 
 ## Step 1: Core loop (done)
 
-- Project setup: TypeScript, Vite, PixiJS, MIT license.
+- Project setup: TypeScript, Vite, PixiJS.
 - Triangle ship: WASD movement, aim with the mouse, hold the left mouse button
   to fire.
 - Bounded arena with two enemy types (Drifter square and Seeker diamond).
@@ -59,7 +59,6 @@ ends with a playable build.
 | Rendering | PixiJS |
 | Language and build | TypeScript and Vite |
 | Assets | Shapes drawn in code; generated sound; at most one music file |
-| License | MIT |
 | Player | Triangle |
 | Enemies | Geometric shapes; bosses are combinations of shapes |
 

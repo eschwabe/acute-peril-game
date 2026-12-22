@@ -93,7 +93,3 @@ Notes:
 
 - [Plan](docs/PLAN.md): the four-step roadmap.
 - [Game design](docs/DESIGN.md): controls, enemies, scoring, and style.
-
-## License
-
-[MIT](LICENSE)
