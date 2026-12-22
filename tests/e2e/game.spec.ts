@@ -117,15 +117,17 @@ test('hazards join their waves and end with them', async ({ page }) => {
         const narrowed = f.left > 0 || f.top > 0 || f.right < 1280 || f.bottom < 800;
         return { well: wells.some((w) => w.active), walls: narrowed };
       };
-      const run = (seconds: number, done: () => boolean) => {
+      const run = (seconds: number, done: () => boolean, hold = false) => {
         for (let i = 0; i < seconds * 10 && !done(); i++) {
           p.killAll();
+          // Three far-off enemies stop a short wave from ending too soon.
+          if (hold) for (const y of [40, 60, 80]) p.spawn('drifter', 40, y);
           p.step(6);
         }
         return done();
       };
       p.goTo(n, 2);
-      const seen = run(8, () => (n === 2 ? hazard().well : hazard().walls));
+      const seen = run(8, () => (n === 2 ? hazard().well : hazard().walls), true);
       const next = run(60, () => p.info().wave === 3);
       return { seen, next, after: hazard() };
     }, level);
