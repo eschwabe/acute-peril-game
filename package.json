@@ -7,14 +7,20 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck:tests": "tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:e2e": "vite build --outDir dist-e2e/release && VITE_TEST_TOOLS=1 vite build --outDir dist-e2e/test && playwright test"
   },
   "dependencies": {
     "pixi-filters": "^6.1.5",
     "pixi.js": "^8.24.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.20.8",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
   }
 }
