@@ -180,6 +180,17 @@ export class Sfx {
     );
   }
 
+  /** A deep swell as a gravity well opens. */
+  well(): void {
+    this.tone('sine', 45, 130, 1.3, 0.3);
+    this.tone('triangle', 520, 90, 1.2, 0.07);
+  }
+
+  /** Two falling hoots as the walls get ready to move. */
+  alarm(): void {
+    for (const at of [0, 0.35]) this.tone('square', 520, 390, 0.25, 0.05, at);
+  }
+
   spawn(): void {
     this.tone('triangle', 220, 660, 0.18, 0.04);
   }

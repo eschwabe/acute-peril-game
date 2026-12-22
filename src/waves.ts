@@ -88,7 +88,7 @@ export interface SpawnGroup {
   formation: Formation;
 }
 
-export interface WavePlan {
+export interface WavePlan extends Hazards {
   level: number;
   /** 1 to LEVELS.waves for normal waves; LEVELS.waves + 1 is the boss fight. */
   index: number;
@@ -112,6 +112,27 @@ export function fromStage(stage: number): { level: number; index: number } {
   return { level: Math.ceil(s / per), index: ((s - 1) % per) + 1 };
 }
 
+interface Hazards {
+  /** Gravity wells open at a time (0 for none). */
+  wells: number;
+  /** Whether the arena's walls close in from time to time. */
+  walls: boolean;
+}
+
+/**
+ * Arena hazards by wave. Wells arrive in level 2 and closing walls in level 3;
+ * from level 5 most waves have one, and the last wave has both.
+ */
+function hazardsFor(level: number, index: number): Hazards {
+  const wells: Record<number, number[]> = { 1: [], 2: [2, 4], 3: [], 4: [2, 4], 5: [1, 3, 4] };
+  const walls: Record<number, number[]> = { 1: [], 2: [], 3: [2, 4], 4: [3], 5: [2, 4] };
+  const row = Math.min(level, AUTHORED.length);
+  return {
+    wells: wells[row].includes(index) ? (level > AUTHORED.length ? 2 : 1) : 0,
+    walls: walls[row].includes(index),
+  };
+}
+
 /** Build one wave of a level: a budget that grows with difficulty, split into groups. */
 export function planWave(level: number, index: number): WavePlan {
   const spec = levelSpec(level);
@@ -125,6 +146,8 @@ export function planWave(level: number, index: number): WavePlan {
       groups: [{ kind: level >= 3 ? 'seeker' : 'drifter', count, formation: 'corners' }],
       interval: 1,
       total: count,
+      wells: 0,
+      walls: false,
     };
   }
   const stage = stageOf(level, index);
@@ -161,5 +184,6 @@ export function planWave(level: number, index: number): WavePlan {
     groups,
     interval: Math.max(0.6, 2.2 - stage * 0.12),
     total: groups.reduce((n, g) => n + g.count, 0),
+    ...hazardsFor(level, index),
   };
 }
