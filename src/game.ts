@@ -1279,10 +1279,10 @@ export class Game {
     this.wells.push(w);
     this.pickupLayer.addChild(w.gfx);
     this.sfx.well();
-    this.introduce('GRAVITY WELL', WELL.color);
+    this.introduce('GRAVITY WELL');
   }
 
-  /** Close the walls in from a random pair of sides or all four, or open them. */
+  /** Close the walls in from two opposite sides, or from all four, or open them. */
   private moveWalls(): void {
     this.wallsIn = !this.wallsIn;
     this.wallTimer = this.wallsIn ? WALLS.warnTime + WALLS.hold : WALLS.gap;
@@ -1292,17 +1292,20 @@ export class Game {
     }
     const side = { left: WALLS.x, right: WALLS.x };
     const top = { top: WALLS.y, bottom: WALLS.y };
-    const shapes = this.level > AUTHORED_LEVELS ? [{ ...side, ...top }] : [side, top];
+    // All four at once only past the authored levels, and not around wells.
+    const all = this.level > AUTHORED_LEVELS && !this.wave?.wells;
+    const shapes = all ? [{ ...side, ...top }] : [side, top];
     FIELD.close(shapes[Math.floor(Math.random() * shapes.length)], WALLS.warnTime);
     this.sfx.alarm();
-    this.introduce('WALLS CLOSING', COLORS.wall);
+    this.introduce('WALLS CLOSING');
   }
 
   /** Name a hazard the first time it turns up in a run. */
-  private introduce(name: string, color: number): void {
+  private introduce(name: string): void {
     if (this.introduced.has(name)) return;
     this.introduced.add(name);
-    this.showBanner(name, color);
+    // Small text only, so it doesn't hide what it names.
+    this.showBanner('', COLORS.text, name);
   }
 
   /** Put an end to every hazard, as when a wave is over. */
