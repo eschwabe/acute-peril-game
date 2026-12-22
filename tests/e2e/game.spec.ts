@@ -105,6 +105,35 @@ for (const [level, name] of [
   });
 }
 
+test('hazards join their waves and end with them', async ({ page }) => {
+  await startRun(page);
+  // Step the game by hand, clearing enemies so the ship lives. `seen` is true
+  // once the hazard turned up, and `left` if any was still there afterwards.
+  const play = (level: number) =>
+    page.evaluate((n) => {
+      const p = window.__peril;
+      const hazard = () => {
+        const { wells, field: f } = p.info();
+        const narrowed = f.left > 0 || f.top > 0 || f.right < 1280 || f.bottom < 800;
+        return { well: wells.some((w) => w.active), walls: narrowed };
+      };
+      const run = (seconds: number, done: () => boolean) => {
+        for (let i = 0; i < seconds * 10 && !done(); i++) {
+          p.killAll();
+          p.step(6);
+        }
+        return done();
+      };
+      p.goTo(n, 2);
+      const seen = run(8, () => (n === 2 ? hazard().well : hazard().walls));
+      const next = run(60, () => p.info().wave === 3);
+      return { seen, next, after: hazard() };
+    }, level);
+  const gone = { well: false, walls: false };
+  expect(await play(2)).toEqual({ seen: true, next: true, after: gone });
+  expect(await play(3)).toEqual({ seen: true, next: true, after: gone });
+});
+
 test('game over saves a high score that survives a reload', async ({ page }) => {
   await startRun(page);
   // Score something, then ram the ship until it runs out of lives.
