@@ -63,8 +63,8 @@ is a possible later addition.
 - Destroys every enemy in its path for normal points and shards, whatever its
   toughness. Enemies still fading in aren't hit.
 - Nothing can hurt the ship during a dash or for 0.2 seconds after it.
-- Passes through the boss, dealing 5 damage to each shield it touches, and to
-  the core once it is exposed.
+- Passes through the boss, dealing 5 damage to each part it touches that can
+  be hurt.
 - Recharges in 1.3 seconds, shown by an arc around the ship that closes, with
   a quiet blip when it's ready. A press just before then still counts.
 
@@ -89,8 +89,10 @@ last until the run ends, and the pause screen lists them.
   left, a Spare Ship card (one extra life) joins them.
 - Cards can't be picked for the first 0.6 seconds, so a player still firing
   doesn't choose one by accident.
-- For testing, dev mode has `__peril.pick()`, `__peril.skipToBoss()` and
-  `__peril.upgrade(id)` in the browser console. Building with
+- For testing, dev mode has `__peril.pick()`, `__peril.skipToBoss()`,
+  `__peril.upgrade(id)` and `__peril.goTo(level, wave)` in the browser console.
+  `goTo` starts a fresh run there with the upgrades a player would have by
+  then; without a wave it goes to the level's boss. Building with
   `VITE_TEST_TOOLS=1` keeps them in a production build.
 
 ## Enemies
@@ -109,24 +111,54 @@ moment to react.
 | Mite | Small circle | Gold | Fast, wobbly chaser spawned by Splitters | - |
 | Orbiter | Circle with a bar | Violet | Circles the player in a slowly tightening ring | Level 4 |
 
-## Boss: the Hexarch
+## Bosses
 
-Every level ends with the Hexarch, a hexagon core ringed by six orbiting
-square shields. The core can't be damaged until every shield is destroyed. It
-fires rings of orbs, aimed bursts, and summons minions. Once exposed it
-moves, spins and fires faster.
+Each of the five levels ends with its own boss, built from basic shapes.
+Overdrive levels go through the five again in the same order, tougher each
+time and named MK II, MK III and so on.
 
-Each level's Hexarch is tougher, and is named HEXARCH, HEXARCH MK II, MK III
-and so on:
+| Level | Boss | Shape | What it does |
+| --- | --- | --- | --- |
+| 1 | Hexarch | Hexagon ringed by six squares | Fires rings of orbs and aimed bursts |
+| 2 | Crossbeam | Diamond with four triangular emitters | Sweeps the arena with lasers |
+| 3 | Shattergon | Huge cracked pentagon | Splits into two halves, then four shards |
+| 4 | Orrery | Sun in a ring of armor, with three moons | Fires spirals while its moons sweep the arena |
+| 5 | Apex | Great triangle made of triangles | Charges like the player's dash and closes the walls in |
 
-- More health on the core and shields.
-- Its attacks come quicker (about 12% per level, up to 60%), and its orb
-  rings get denser (14 orbs, plus 2 per level, up to 22; 6 more once exposed).
-- From level 3 the aimed burst is a five-shot fan instead of three.
-- It summons Seekers; from level 3 also Dodgers, and from level 5 Lancers.
+- **Hexarch.** The core can't be damaged until every shield is destroyed.
+  Once exposed it moves, spins and fires faster.
+- **Crossbeam.** Thin flashing lines warn for 1.1 seconds, then each emitter
+  fires a beam that turns slowly for 3.2 seconds while the boss holds still.
+  Destroying an emitter removes its beam. Once all four are gone the core can
+  be hurt, and it aims one wide laser at the player instead; it stops turning
+  0.35 seconds before firing.
+- **Shattergon.** The whole pentagon fires five-armed spirals in bursts. Its
+  halves bounce off the walls and throw a ring of orbs at each bounce. The
+  shards hunt the player. It is beaten once every piece is gone, and its
+  health bar counts the pieces still inside it.
+- **Orrery.** The armor stops shots, except through its two gaps, and a dash
+  goes straight through it. Destroying all three moons shatters it; the sun
+  then chases the player and fires denser spirals. It summons Orbiters.
+- **Apex.** It turns toward the player, shows a line, then charges; hitting a
+  wall throws a ring of orbs. Every so often the walls close in for a while
+  (the sides, then the top and bottom, then all four). The walls are solid,
+  not deadly: a flashing outline shows where they will stop, and they push
+  the ship along. Once its corners are gone the walls close in until the end,
+  and the core, shaped like the player's ship, charges twice in a row.
 
-Defeating it destroys its remaining minions and awards points, an extra life
-and two power-ups. During the fight the level meter becomes its health bar.
+Shared rules:
+
+- Total health is 76 plus 27 per level.
+- Bosses summon minions: Seekers, from level 3 also Dodgers, and from level 5
+  Lancers (except the Orrery).
+- In Overdrive, attacks come 20% faster each time a boss returns, up to 60%.
+  The Hexarch also fires denser rings (up to 22 orbs, 6 more once exposed)
+  and a five-shot fan.
+- Lasers can't hurt a dashing ship.
+
+Defeating a boss destroys its remaining minions, opens the walls, and awards
+points, an extra life and two power-ups. During the fight the level meter
+becomes its health bar.
 
 ## Levels and difficulty
 
@@ -158,19 +190,20 @@ and two power-ups. During the fight the level meter becomes its health bar.
 A thin neon bar under the HUD, centered, above the arena so it never covers
 play. It has one segment per wave, and each segment fills as that wave's
 enemies are destroyed (Mites and boss minions don't count). A finished wave
-always shows as a full segment. A boss hexagon sits at the end and pulses
+always shows as a full segment. The boss's shape sits at the end and pulses
 once the last wave is under way. During the boss fight the bar becomes the
-boss's health: orange while shields remain, pink once the core is exposed.
+boss's health: orange at first, pink in its last phase.
 When the level is clear it flashes gold. The text above it shows the level
 and wave, for example "LEVEL 2 · WAVE 3/4", or the boss's name.
 
 ## Scoring
 
 - Each enemy type has a point value; tougher enemies are worth more.
-- Boss shields are worth 250 each and the boss core 5000 times the level.
+- Boss parts are worth 250 to 1000 each, and beating the boss 5000 times the
+  level (split between the Shattergon's four shards).
 - Clearing a level adds 2000 times the level (the multiplier doesn't apply).
 - **Multiplier:** destroyed enemies drop lime shards: 1 from Drifters and
-  Seekers, 2 from tougher enemies, none from Mites, 3 from each boss shield
+  Seekers, 2 from tougher enemies, none from Mites, 3 from each boss part
   and 15 from the boss. Shards fade after 6 seconds, so scoring big means
   flying in to get them; they fly to the ship once it is close.
 - Shards raise the multiplier from ×1 to at most ×10. ×2 takes 5 shards and

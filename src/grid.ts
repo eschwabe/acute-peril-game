@@ -1,5 +1,6 @@
 import { Graphics } from 'pixi.js';
 import { ARENA, COLORS } from './config';
+import { FIELD } from './field';
 
 const SPACING = 40;
 const STIFFNESS = 28; // pull back toward rest position
@@ -84,7 +85,7 @@ export class WarpGrid {
     }
   }
 
-  draw(): void {
+  draw(time: number): void {
     const { cols, rows, dx, dy, gfx } = this;
     gfx.clear();
     // Every fourth line is brighter, like graph paper.
@@ -107,6 +108,35 @@ export class WarpGrid {
       }
       gfx.stroke({ width: major ? 1.5 : 1, color: COLORS.arena, alpha: major ? 0.55 : 0.28 });
     }
-    gfx.rect(0, 0, ARENA.width, ARENA.height).stroke({ width: 3, color: COLORS.arenaEdge });
+    this.drawWalls(time);
+  }
+
+  /** The border, with the space behind any closed-in walls blacked out. */
+  private drawWalls(time: number): void {
+    const { gfx } = this;
+    const { left, top, right, bottom } = FIELD;
+    const w = ARENA.width;
+    const h = ARENA.height;
+    if (FIELD.closed) {
+      for (const [x, y, rw, rh] of [
+        [0, 0, left, h],
+        [right, 0, w - right, h],
+        [left, 0, right - left, top],
+        [left, bottom, right - left, h - bottom],
+      ]) {
+        if (rw > 0 && rh > 0) gfx.rect(x, y, rw, rh);
+      }
+      gfx.fill({ color: COLORS.background, alpha: 0.85 });
+      gfx.rect(0, 0, w, h).stroke({ width: 1, color: COLORS.arenaEdge, alpha: 0.3 });
+    }
+    const to = FIELD.closingTo;
+    if (to) {
+      gfx
+        .rect(to.left, to.top, w - to.left - to.right, h - to.top - to.bottom)
+        .stroke({ width: 3, color: COLORS.wall, alpha: 0.5 + 0.4 * Math.sin(time * 14) });
+    }
+    gfx
+      .rect(left, top, right - left, bottom - top)
+      .stroke({ width: FIELD.closed ? 5 : 3, color: FIELD.closed ? COLORS.wall : COLORS.arenaEdge });
   }
 }

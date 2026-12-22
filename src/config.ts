@@ -14,6 +14,8 @@ export const COLORS = {
   shield: 0x4db8ff,
   shard: 0xb8ff3d,
   dash: 0xff9a3c,
+  // Arena walls while they are closed in.
+  wall: 0xff4d6a,
 };
 
 export const PLAYER = {
@@ -86,9 +88,9 @@ export const SHARD = {
   firstStep: 5,
   stepGrowth: 2,
   maxMultiplier: 10,
-  // Shards from each boss shield and from the boss itself.
-  bossShield: 3,
-  bossCore: 15,
+  // Shards from each boss part and from the boss itself.
+  bossPart: 3,
+  bossFinal: 15,
 };
 
 export const UPGRADE = {

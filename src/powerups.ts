@@ -1,5 +1,6 @@
 import { Graphics } from 'pixi.js';
 import { POWERUP } from './config';
+import { FIELD } from './field';
 
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'bomb';
 
@@ -27,8 +28,8 @@ export class PowerUp {
 
   constructor(
     public readonly kind: PowerKind,
-    public readonly x: number,
-    public readonly y: number,
+    public x: number,
+    public y: number,
   ) {
     const c = POWER_COLORS[kind];
     const r = this.radius;
@@ -74,6 +75,10 @@ export class PowerUp {
 
   update(dt: number, time: number): boolean {
     this.life -= dt;
+    // Closing walls push it along.
+    this.x = FIELD.clampX(this.x, this.radius);
+    this.y = FIELD.clampY(this.y, this.radius);
+    this.gfx.position.set(this.x, this.y);
     this.gfx.rotation = Math.sin(time * 2) * 0.3;
     this.gfx.scale.set(1 + 0.1 * Math.sin(time * 5));
     // Blink for the last two seconds.

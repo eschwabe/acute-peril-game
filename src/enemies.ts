@@ -1,6 +1,7 @@
 import { Graphics } from 'pixi.js';
-import { ARENA, ENEMY } from './config';
-import { clamp, rand, type Vec } from './math';
+import { ENEMY } from './config';
+import { FIELD } from './field';
+import { rand, type Vec } from './math';
 
 export type EnemyKind =
   | 'drifter'
@@ -271,13 +272,13 @@ export class Enemy {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     const r = this.radius;
-    if (this.x < r || this.x > ARENA.width - r) {
-      if (bounce) this.vx = -this.vx;
-      this.x = clamp(this.x, r, ARENA.width - r);
+    if (this.x < FIELD.left + r || this.x > FIELD.right - r) {
+      if (bounce) this.vx = Math.abs(this.vx) * (this.x < FIELD.left + r ? 1 : -1);
+      this.x = FIELD.clampX(this.x, r);
     }
-    if (this.y < r || this.y > ARENA.height - r) {
-      if (bounce) this.vy = -this.vy;
-      this.y = clamp(this.y, r, ARENA.height - r);
+    if (this.y < FIELD.top + r || this.y > FIELD.bottom - r) {
+      if (bounce) this.vy = Math.abs(this.vy) * (this.y < FIELD.top + r ? 1 : -1);
+      this.y = FIELD.clampY(this.y, r);
     }
     this.gfx.position.set(this.x, this.y);
   }

@@ -1,6 +1,7 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { ARENA, BULLET, COLORS, DASH, PLAYER, SHOT, UPGRADE } from './config';
-import { clamp, type Vec } from './math';
+import { FIELD } from './field';
+import type { Vec } from './math';
 
 const SHAPE_STROKE = 3;
 
@@ -137,8 +138,8 @@ export class Player {
   }
 
   private moveBy(dx: number, dy: number): void {
-    this.x = clamp(this.x + dx, this.radius, ARENA.width - this.radius);
-    this.y = clamp(this.y + dy, this.radius, ARENA.height - this.radius);
+    this.x = FIELD.clampX(this.x + dx, this.radius);
+    this.y = FIELD.clampY(this.y + dy, this.radius);
   }
 
   sync(time: number): void {
@@ -199,8 +200,8 @@ export class Wingman {
     const out = 38 * this.side;
     const k = 1 - Math.exp(-12 * dt);
     const m = 10;
-    this.x += (clamp(p.x + cos * back - sin * out, m, ARENA.width - m) - this.x) * k;
-    this.y += (clamp(p.y + sin * back + cos * out, m, ARENA.height - m) - this.y) * k;
+    this.x += (FIELD.clampX(p.x + cos * back - sin * out, m) - this.x) * k;
+    this.y += (FIELD.clampY(p.y + sin * back + cos * out, m) - this.y) * k;
     this.gfx.position.set(this.x, this.y);
     this.gfx.rotation = p.angle;
   }
@@ -234,7 +235,7 @@ export class Bullet {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.life -= dt;
-    let inside = this.x > 0 && this.x < ARENA.width && this.y > 0 && this.y < ARENA.height;
+    let inside = FIELD.contains(this);
     this.hitWall = !inside;
     if (!inside && this.bounces > 0) {
       this.bounces -= 1;
@@ -246,10 +247,12 @@ export class Bullet {
   }
   /** Turn back into the arena off whichever wall was crossed. */
   private bounce(): void {
-    if (this.x <= 0 || this.x >= ARENA.width) this.vx = -this.vx;
-    if (this.y <= 0 || this.y >= ARENA.height) this.vy = -this.vy;
-    this.x = clamp(this.x, 1, ARENA.width - 1);
-    this.y = clamp(this.y, 1, ARENA.height - 1);
+    if (this.x <= FIELD.left) this.vx = Math.abs(this.vx);
+    if (this.x >= FIELD.right) this.vx = -Math.abs(this.vx);
+    if (this.y <= FIELD.top) this.vy = Math.abs(this.vy);
+    if (this.y >= FIELD.bottom) this.vy = -Math.abs(this.vy);
+    this.x = FIELD.clampX(this.x, 1);
+    this.y = FIELD.clampY(this.y, 1);
     this.life = Math.max(this.life, UPGRADE.bounceLife);
     // It can hit the same enemy again on the way back.
     this.struck.clear();
@@ -283,13 +286,6 @@ export class EnemyShot {
     this.y += this.vy * dt;
     this.life -= dt;
     this.gfx.position.set(this.x, this.y);
-    const m = this.radius;
-    return (
-      this.life > 0 &&
-      this.x > -m &&
-      this.x < ARENA.width + m &&
-      this.y > -m &&
-      this.y < ARENA.height + m
-    );
+    return this.life > 0 && FIELD.contains(this, this.radius);
   }
 }

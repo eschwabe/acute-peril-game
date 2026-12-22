@@ -3,7 +3,7 @@
 A neon twin-stick arena shooter for the browser. You are a triangle. Everything
 else wants you gone.
 
-Fight through numbered levels. Each level is four waves and then a boss, and
+Fight through numbered levels. Each level is four waves and then its own boss, and
 a meter at the top of the screen shows how far through the level you are.
 After the fifth level the game keeps going, harder each time.
 

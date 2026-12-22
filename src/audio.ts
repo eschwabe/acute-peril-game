@@ -145,6 +145,16 @@ export class Sfx {
     this.tone('sawtooth', 180, 720, 0.18, 0.06);
   }
 
+  /** A rising whine: a boss is about to fire or charge. */
+  bossCharge(): void {
+    this.tone('sawtooth', 110, 660, 0.8, 0.07);
+  }
+
+  bossLaser(): void {
+    this.tone('sawtooth', 900, 90, 0.5, 0.12);
+    this.burstNoise(0.4, 0.3, 6000, 500);
+  }
+
   /** A quiet blip when the dash has recharged. */
   dashReady(): void {
     this.tone('sine', 660, 990, 0.09, 0.06);

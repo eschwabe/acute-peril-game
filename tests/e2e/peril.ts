@@ -22,6 +22,7 @@ interface Peril {
   killAll(): void;
   spawn(kind: string, x: number, y: number): boolean;
   hurtBoss(damage: number): boolean;
+  goTo(level: number, wave?: number): void;
 }
 
 declare global {
