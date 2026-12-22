@@ -12,6 +12,9 @@ up to ×10. Losing a life resets it.
 
 Dash to burst through enemies unharmed, then wait a moment for it to recharge.
 
+After each boss, choose one of three upgrades that last for the rest of the
+run: bouncing shots, a wingman, a faster ship and more.
+
 Built with [PixiJS](https://pixijs.com), TypeScript, and Vite. Every shape is
 drawn in code, so there are no image assets.
 
@@ -37,6 +40,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 - **M**: mute all sound
 - **N**: music on or off
 - **Q** (while paused): quit to the title screen
+- **1 / 2 / 3**, a click, or arrow keys and **Enter**: choose an upgrade
 
 On a phone or tablet:
 
@@ -45,7 +49,7 @@ On a phone or tablet:
 - **Star button** (bottom right): bomb
 - **Chevron button** (next to it): dash
 - **Pause, sound and music buttons** (top right)
-- **Tap** to start, resume, or play again; **Quit** on the pause screen
+- **Tap** to start, resume, choose an upgrade, or play again; **Quit** on the pause screen
 
 The game works in portrait and landscape. To try it on a phone during
 development, run `npx vite --host` and open the network URL Vite prints on a

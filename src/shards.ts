@@ -31,10 +31,10 @@ export class Shard {
     this.gfx.position.set(x, y);
   }
 
-  /** Returns false once the shard has faded away. */
-  update(dt: number, time: number, player: Vec): boolean {
+  /** Shards within `reach` fly to the player. Returns false once faded away. */
+  update(dt: number, time: number, player: Vec, reach: number): boolean {
     const d2 = dist2(this, player);
-    if (this.pull > 0 || d2 < SHARD.magnetRadius ** 2) {
+    if (this.pull > 0 || d2 < reach ** 2) {
       // Once caught it speeds up until it reaches the ship, and can't expire.
       this.pull += dt;
       const d = Math.sqrt(d2);
