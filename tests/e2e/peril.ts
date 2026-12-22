@@ -1,0 +1,95 @@
+import { expect, test as base, type Page } from '@playwright/test';
+
+/** What `window.__peril.info()` reports; see the end of Game's constructor. */
+export interface Info {
+  state: 'title' | 'playing' | 'paused' | 'pick' | 'over';
+  level: number;
+  wave: number;
+  boss: { hp: number; maxHp: number; name: string } | null;
+  clearing: boolean;
+  enemies: number;
+  score: number;
+  player: { x: number; y: number };
+  dashCharge: number;
+  lives: number;
+  bombs: number;
+  upgrades: string[];
+  bullets: number;
+}
+
+interface Peril {
+  info(): Info;
+  killAll(): void;
+  spawn(kind: string, x: number, y: number): boolean;
+  hurtBoss(damage: number): boolean;
+  goTo(level: number, wave?: number): void;
+}
+
+declare global {
+  interface Window {
+    __peril: Peril;
+  }
+}
+
+/** Fails any test in which the page logs an error or throws. */
+export const test = base.extend<{ noErrors: void }>({
+  noErrors: [
+    async ({ page }, use) => {
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(String(e)));
+      page.on('console', (m) => {
+        if (m.type() === 'error') errors.push(m.text());
+      });
+      await use();
+      expect(errors, 'errors in the browser console').toEqual([]);
+    },
+    { auto: true },
+  ],
+});
+
+export { expect };
+
+export const info = (page: Page): Promise<Info> => page.evaluate(() => window.__peril.info());
+
+/** Wait until the game's info matches. */
+export async function until(page: Page, what: string, check: (i: Info) => boolean): Promise<void> {
+  await expect.poll(async () => check(await info(page)), { message: what }).toBe(true);
+}
+
+/** Open the game and wait for the title screen. */
+export async function openGame(page: Page, query = ''): Promise<void> {
+  await page.goto(`./${query}`);
+  await page.waitForFunction(() => !!window.__peril);
+  expect((await info(page)).state).toBe('title');
+}
+
+/** Open the game and start a run with a click. */
+export async function startRun(page: Page, query = ''): Promise<void> {
+  await openGame(page, query);
+  await page.mouse.click(400, 250);
+  await until(page, 'the run starts', (i) => i.state === 'playing');
+}
+
+/**
+ * How many pixels on screen are the title's yellow. Catches a page that loads
+ * without errors but draws nothing.
+ */
+export async function yellowPixels(page: Page): Promise<number> {
+  const png = (await page.screenshot()).toString('base64');
+  return page.evaluate(async (data) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${data}`;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = img.width;
+    canvas.height = img.height;
+    const ctx = canvas.getContext('2d')!;
+    ctx.drawImage(img, 0, 0);
+    const { data: px } = ctx.getImageData(0, 0, img.width, img.height);
+    let n = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      if (px[i] > 200 && px[i + 1] > 170 && px[i + 2] < 130) n += 1;
+    }
+    return n;
+  }, png);
+}
