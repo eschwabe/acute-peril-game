@@ -81,6 +81,30 @@ test('beating the boss offers an upgrade, then starts the next level', async ({ 
   await until(page, 'level 2 starts', (i) => i.level === 2 && i.wave === 1);
 });
 
+for (const [level, name] of [
+  [2, 'CROSSBEAM'],
+  [3, 'SHATTERGON'],
+  [4, 'ORRERY'],
+  [5, 'APEX'],
+] as const) {
+  test(`level ${level} ends with the ${name}, which can be beaten`, async ({ page }) => {
+    await startRun(page);
+    await page.evaluate((n) => window.__peril.goTo(n), level);
+    await until(page, 'the boss arrives', (i) => i.boss?.name === name);
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            window.__peril.hurtBoss(1000);
+            return window.__peril.info().boss;
+          }),
+        { message: 'the boss falls' },
+      )
+      .toBeNull();
+    await until(page, 'the upgrade screen opens', (i) => i.state === 'pick');
+  });
+}
+
 test('game over saves a high score that survives a reload', async ({ page }) => {
   await startRun(page);
   // Score something, then ram the ship until it runs out of lives.
