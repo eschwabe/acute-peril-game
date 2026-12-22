@@ -2,7 +2,7 @@ import { Application, BlurFilter, Container, Graphics, Text, TextStyle } from 'p
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { Boss } from './boss';
-import { ARENA, BOMB, BULLET, COLORS, ENEMY, FX, LEVELS, PLAYER, POWERUP, WAVES } from './config';
+import { ARENA, BOMB, BULLET, COLORS, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, WAVES } from './config';
 import { Enemy, type EnemyKind } from './enemies';
 import { Bullet, EnemyShot, Player } from './entities';
 import { WarpGrid } from './grid';
@@ -11,6 +11,7 @@ import { circlesHit, clamp, dist2, rand, type Vec } from './math';
 import { LevelMeter, type MeterView } from './meter';
 import { Particles } from './particles';
 import { addScore, formatScores, loadScores } from './scores';
+import { Multiplier, Shard } from './shards';
 import { TouchControls } from './touch';
 import { safeArea, type Insets } from './viewport';
 import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
@@ -27,6 +28,9 @@ type State = 'title' | 'playing' | 'paused' | 'over';
 
 const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
+/** Width of the multiplier's progress bar, before HUD scaling. */
+const MULT_BAR = 40;
+
 export class Game {
   private readonly input: Input;
   private readonly touch: TouchControls;
@@ -39,6 +43,12 @@ export class Game {
   private readonly pickupLayer = new Container();
   private readonly hud = new Container();
   private readonly scoreText: Text;
+  private readonly multText: Text;
+  /** Progress to the next multiplier step: a dim track and a bright fill. */
+  private readonly multBar = new Container();
+  private readonly multFill = new Graphics();
+  /** Shows a multiplier change right by the ship, where the player is looking. */
+  private readonly multPopup: Text;
   private readonly powerText: Text;
   private readonly waveText: Text;
   private readonly livesText: Text;
@@ -61,10 +71,14 @@ export class Game {
   private shots: EnemyShot[] = [];
   private enemies: Enemy[] = [];
   private pickups: PowerUp[] = [];
+  private shards: Shard[] = [];
   private boss: Boss | null = null;
 
   private state: State = 'title';
   private score = 0;
+  private readonly multiplier = new Multiplier();
+  private multPop = 0;
+  private multPopupTimer = 0;
   private lives = PLAYER.lives;
   private bombs = BOMB.start;
   private powers = { spread: 0, rapid: 0 };
@@ -83,6 +97,7 @@ export class Game {
   /** HUD text scale and the room the level label has between score and lives. */
   private hudScale = 1;
   private labelRoom = Infinity;
+  private hudNarrow = false;
   private overlayLogo = false;
 
   // Levels and waves.
@@ -136,11 +151,23 @@ export class Game {
       f.resolution = 'inherit';
       f.antialias = 'inherit';
     }
-    this.world.addChild(this.grid.gfx, glowLayer);
+    this.multPopup = new Text({
+      text: '',
+      style: { fontFamily: FONT, fontSize: 30, fontWeight: 'bold', fill: COLORS.text },
+    });
+    this.multPopup.anchor.set(0.5);
+    this.multPopup.visible = false;
+    this.world.addChild(this.grid.gfx, glowLayer, this.multPopup);
     this.player.gfx.visible = false;
 
     const hudStyle = new TextStyle({ fontFamily: FONT, fontSize: 22, fill: COLORS.text });
     this.scoreText = new Text({ text: '', style: hudStyle });
+    this.multText = new Text({ text: '', style: { ...hudStyle, fontWeight: 'bold' } });
+    this.multText.anchor.set(0, 0.5);
+    this.multBar.addChild(
+      new Graphics().rect(0, 0, MULT_BAR, 3).fill({ color: COLORS.shard, alpha: 0.25 }),
+      this.multFill.rect(0, 0, MULT_BAR, 3).fill(COLORS.shard),
+    );
     this.powerText = new Text({ text: '', style: { ...hudStyle, fontSize: 16 } });
     this.waveText = new Text({ text: '', style: hudStyle });
     this.waveText.anchor.set(0.5, 0);
@@ -166,6 +193,8 @@ export class Game {
     this.subBanner.visible = false;
     this.hud.addChild(
       this.scoreText,
+      this.multText,
+      this.multBar,
       this.powerText,
       this.waveText,
       this.livesText,
@@ -241,6 +270,7 @@ export class Game {
     if (import.meta.env.DEV) {
       (window as unknown as Record<string, unknown>).__peril = {
         killAll: () => this.clearEnemies(),
+        givePower: (kind: PowerKind) => this.collect(kind),
         hurtBoss: (damage: number) => {
           if (!this.boss) return false;
           for (const hit of this.boss.bomb(damage)) this.onBossHit(hit);
@@ -257,6 +287,10 @@ export class Game {
           clearing: this.clearTimer > 0,
           enemies: this.enemies.length,
           score: this.score,
+          multiplier: this.multiplier.value,
+          multiplierProgress: this.multiplier.progress,
+          shards: this.shards.map((s) => ({ x: s.x, y: s.y })),
+          player: { x: this.player.x, y: this.player.y },
           lives: this.lives,
           bombs: this.bombs,
         }),
@@ -282,7 +316,7 @@ export class Game {
     const rotated = fitTurned > fitFlat * 1.1;
     if (rotated !== this.rotated && this.state === 'playing' && touch) this.pause();
     this.rotated = rotated;
-    // Narrow screens put the power-up line under the score.
+    // Narrow screens put the multiplier and power-ups under the score.
     const narrow = rotated || w < 700;
 
     // In portrait with touch, the HUD sits under the touch buttons.
@@ -313,8 +347,6 @@ export class Game {
       t.scale.set(hs);
     }
     this.scoreText.position.set(hudLeft, hudTop);
-    if (narrow) this.powerText.position.set(hudLeft, hudTop + 30 * hs);
-    else this.powerText.position.set(hudLeft + 230 * hs, hudTop + 5 * hs);
     const hudMid = narrow ? (hudLeft + hudRight) / 2 : w / 2;
     this.waveText.position.set(hudMid, hudTop - 4 * hs);
     // The level meter sits under the level label (it doubles as the boss bar).
@@ -325,6 +357,8 @@ export class Game {
       : Math.min(420, w * 0.35, hudRight - hudLeft - 2 * 190 * hs - 30);
     this.livesText.position.set(hudRight, hudTop);
     this.hudScale = hs;
+    this.hudNarrow = narrow;
+    this.layoutScoreRow();
     // On narrow screens the label shares a line with the score and lives.
     this.labelRoom = narrow ? hudRight - hudLeft - 2 * 185 * hs : Infinity;
     this.banner.position.set(w / 2, y + (viewH * scale) / 2 - Math.min(120, viewH * scale * 0.2));
@@ -333,6 +367,28 @@ export class Game {
     this.layoutOverlay();
     this.flash.clear().rect(0, 0, w, h).fill(0xffffff);
     this.flash.alpha = this.flashAlpha;
+  }
+
+  /** Place the multiplier and power-ups, which shift as the score gets longer. */
+  private layoutScoreRow(): void {
+    const hs = this.hudScale;
+    const { x, y } = this.scoreText;
+    this.multBar.scale.set(hs);
+    if (this.hudNarrow) {
+      this.multText.position.set(x, y + 42 * hs);
+      this.multBar.position.set(x + 50 * hs, y + 41 * hs);
+      this.powerText.position.set(x + 106 * hs, y + 32 * hs);
+    } else {
+      const mx = x + this.scoreText.width + 14 * hs;
+      this.multText.position.set(mx, y + 13 * hs);
+      this.multBar.position.set(mx, y + 29 * hs);
+      const px = mx + 56 * hs;
+      // If the power-ups would run into the level label, tuck them into the
+      // arena's top-left corner instead.
+      const fits = px + this.powerText.width + 12 * hs < this.waveText.x - this.waveText.width / 2;
+      if (fits) this.powerText.position.set(px, y + 5 * hs);
+      else this.powerText.position.set(this.worldX + 8, this.worldY + 6);
+    }
   }
 
   /** Place the menu text block, shrinking it to fit small screens. */
@@ -461,6 +517,11 @@ export class Game {
 
   private updateHud(): void {
     this.scoreText.text = `SCORE ${this.score.toString().padStart(7, '0')}`;
+    const mult = this.multiplier;
+    this.multText.text = `×${mult.value}`;
+    this.multText.tint = mult.value > 1 ? COLORS.shard : 0x8090a0;
+    this.multText.scale.set(this.hudScale * (1 + 0.5 * this.multPop));
+    this.multFill.scale.x = mult.progress;
     const lives = this.lives > 5 ? `▲×${this.lives}` : '▲'.repeat(Math.max(0, this.lives));
     const bombs = '✦'.repeat(this.bombs);
     this.livesText.text = bombs ? `${bombs}   ${lives}` : lives;
@@ -472,6 +533,7 @@ export class Game {
     if (this.powers.rapid > 0) parts.push(`RAPID ${Math.ceil(this.powers.rapid)}`);
     if (this.player.shield) parts.push('SHIELD');
     this.powerText.text = parts.join('  ');
+    this.layoutScoreRow();
   }
 
   private levelLabel(): string {
@@ -505,17 +567,23 @@ export class Game {
     for (const b of this.bullets) b.gfx.destroy();
     for (const s of this.shots) s.gfx.destroy();
     for (const p of this.pickups) p.gfx.destroy();
+    for (const s of this.shards) s.gfx.destroy();
     this.boss?.gfx.destroy({ children: true });
     this.enemies = [];
     this.bullets = [];
     this.shots = [];
     this.pickups = [];
+    this.shards = [];
+    this.multPopupTimer = 0;
+    this.multPopup.visible = false;
     this.boss = null;
   }
 
   private start(): void {
     this.clearEntities();
     this.score = 0;
+    this.multiplier.reset();
+    this.multPop = 0;
     this.lives = PLAYER.lives;
     this.bombs = BOMB.start;
     this.powers = { spread: 0, rapid: 0 };
@@ -645,6 +713,7 @@ export class Game {
       this.grid.update(dt);
       this.trauma = Math.max(0, this.trauma - FX.shakeDecay * dt);
       this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.5);
+      this.updateMultPopup(dt);
       if (this.bannerTimer > 0) {
         this.bannerTimer -= dt;
         this.banner.alpha = Math.min(1, this.bannerTimer * 2);
@@ -726,6 +795,13 @@ export class Game {
       p.gfx.destroy();
       return false;
     });
+
+    this.shards = this.shards.filter((s) => {
+      if (s.update(dt, this.time, this.player)) return true;
+      s.gfx.destroy();
+      return false;
+    });
+    this.multPop = Math.max(0, this.multPop - dt * 4);
 
     this.updateWaves(dt);
     this.updateEnemies(dt);
@@ -924,7 +1000,10 @@ export class Game {
   private clearEnemies(): void {
     for (const e of this.enemies) {
       // Skip points for any already shot down this frame.
-      if (e.hp > 0) this.score += e.score;
+      if (e.hp > 0) {
+        this.addPoints(e.score);
+        this.dropShards(e.x, e.y, e.shards);
+      }
       this.tally(e);
       this.explodeEnemy(e, true);
       e.gfx.destroy();
@@ -986,12 +1065,78 @@ export class Game {
     this.pickupLayer.addChild(p.gfx);
   }
 
+  /** Score for destroying something, times the multiplier. */
+  private addPoints(base: number): void {
+    this.score += base * this.multiplier.value;
+  }
+
+  private dropShards(x: number, y: number, count: number): void {
+    for (let i = 0; i < count; i++) {
+      const s = new Shard(x, y);
+      this.shards.push(s);
+      this.pickupLayer.addChild(s.gfx);
+    }
+    while (this.shards.length > SHARD.max) this.shards.shift()?.gfx.destroy();
+  }
+
+  private collectShards(): void {
+    const p = this.player;
+    this.shards = this.shards.filter((s) => {
+      if (!circlesHit(p, p.radius, s, s.radius)) return true;
+      s.gfx.destroy();
+      if (this.multiplier.add()) {
+        this.multPop = 1;
+        this.popMultiplier(COLORS.shard);
+        this.sfx.multiplierUp();
+      } else {
+        this.sfx.shard(this.multiplier.progress);
+      }
+      return false;
+    });
+  }
+
+  /** Dying loses the multiplier. */
+  private resetMultiplier(): void {
+    const had = this.multiplier.value > 1;
+    this.multiplier.reset();
+    if (had) this.popMultiplier(0xff4d4d);
+  }
+
+  private popMultiplier(color: number): void {
+    this.multPopup.text = `×${this.multiplier.value}`;
+    this.multPopup.tint = color;
+    this.multPopupTimer = 0.9;
+  }
+
+  /** Float the multiplier above the ship, upright and readable on any screen. */
+  private updateMultPopup(dt: number): void {
+    const t = this.multPopup;
+    this.multPopupTimer = Math.max(0, this.multPopupTimer - dt);
+    t.visible = this.multPopupTimer > 0;
+    if (!t.visible) return;
+    const scale = Math.max(1, 0.7 / this.world.scale.x);
+    const up = this.screenToArena(0, -1);
+    const rise = (34 + (0.9 - this.multPopupTimer) * 30) * scale;
+    // Near the top edge it would leave the arena, so show it below the ship.
+    const p = this.player;
+    const x = p.x + up.x * rise;
+    const y = p.y + up.y * rise;
+    const flip = x < 20 || y < 20 ? -1 : 1;
+    t.position.set(p.x + up.x * rise * flip, p.y + up.y * rise * flip);
+    t.rotation = -this.world.rotation;
+    t.scale.set(scale);
+    t.alpha = Math.min(1, this.multPopupTimer * 3);
+  }
+
   /** Clear the screen: every enemy and enemy shot, plus heavy boss damage. */
   private bomb(): void {
     this.bombs -= 1;
     const p = this.player;
     for (const e of this.enemies) {
-      if (e.active) this.score += e.score;
+      if (e.active) {
+        this.addPoints(e.score);
+        this.dropShards(e.x, e.y, e.shards);
+      }
       this.tally(e);
       this.explodeEnemy(e, true);
       e.gfx.destroy();
@@ -1064,7 +1209,8 @@ export class Game {
 
   /** Score, effects, drops and splits for a destroyed enemy. */
   private killEnemy(e: Enemy): void {
-    this.score += e.score;
+    this.addPoints(e.score);
+    this.dropShards(e.x, e.y, e.shards);
     this.tally(e);
     this.explodeEnemy(e);
     if (e.kind === 'splitter') {
@@ -1078,7 +1224,8 @@ export class Game {
   private onBossHit(hit: ReturnType<Boss['hitTest']>): void {
     const d = hit.destroyed;
     if (!d) return;
-    this.score += d.score;
+    this.addPoints(d.score);
+    this.dropShards(d.x, d.y, d.core ? SHARD.bossCore : SHARD.bossShield);
     if (!d.core) {
       this.particles.burst(d.x, d.y, d.color, 50, { speed: 520, life: 0.9 });
       this.grid.impulse(d.x, d.y, 180, 700);
@@ -1159,6 +1306,8 @@ export class Game {
       }
     }
 
+    this.collectShards();
+
     if (p.invuln <= 0) {
       const pr = p.radius * 0.8;
       const hitEnemy = this.enemies.some(
@@ -1199,6 +1348,7 @@ export class Game {
       this.sfx.explode();
     } else {
       this.lives -= 1;
+      this.resetMultiplier();
       this.explodePlayer();
       if (this.lives <= 0) {
         this.updateHud();

@@ -12,6 +12,7 @@ export const COLORS = {
   seeker: 0x3fe8ff,
   text: 0xffffff,
   shield: 0x4db8ff,
+  shard: 0xb8ff3d,
 };
 
 export const PLAYER = {
@@ -56,6 +57,22 @@ export const POWERUP = {
   duration: 10,
   spreadAngle: 0.13,
   rapidInterval: 0.05,
+};
+
+export const SHARD = {
+  radius: 8,
+  life: 6,
+  // Shards this close to the ship fly to it.
+  magnetRadius: 95,
+  // Shards on the arena at once; the oldest go first.
+  max: 150,
+  // Shards for x2, then how many more each further step costs.
+  firstStep: 5,
+  stepGrowth: 2,
+  maxMultiplier: 10,
+  // Shards from each boss shield and from the boss itself.
+  bossShield: 3,
+  bossCore: 15,
 };
 
 export const LEVELS = {

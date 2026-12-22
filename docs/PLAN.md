@@ -87,9 +87,25 @@ ends with a playable build.
 - `?level=N` starts at level N (`&wave=5` jumps to its boss); `?wave=N` still
   works and maps the old wave count onto levels.
 
+## Score multiplier (in review)
+
+- Destroyed enemies drop small lime shards. Shards fade after 6 seconds and
+  fly to the ship when it gets close.
+- Collecting shards raises a score multiplier from ×1 up to ×10. The first
+  step takes 5 shards and each later step takes 2 more than the last.
+- The multiplier applies to everything destroyed, boss included, but not to
+  the level-clear bonus. Losing a life resets it to ×1; a shield hit doesn't.
+- The HUD shows the multiplier and the progress to the next step, and changes
+  also pop up beside the ship.
+
 ## Future features
 
 Ideas for after the four planned steps:
 
-- **Mobile support**: touch controls (for example twin virtual sticks) and a layout that fits phone screens.
-- **Levels with a progress meter**: each level shows a progress meter, and a boss appears at the end of the level.
+- **Mobile support** (done): touch controls (for example twin virtual sticks) and a layout that fits phone screens.
+- **Levels with a progress meter** (done): each level shows a progress meter, and a boss appears at the end of the level.
+- **Score multiplier** (in review): enemies drop small shards that raise a score multiplier; dying resets it.
+- **Dash**: a quick burst through enemies with a short cooldown.
+- **Upgrade picks**: after each boss, choose one of three upgrades, such as ricochet shots, a wingman or a faster ship.
+- **A unique boss for each level**: bosses that split apart, fire lasers or reshape the arena, instead of a tougher Hexarch every time.
+- **Arena hazards**: gravity wells that bend bullets and the grid, or walls that close in.
