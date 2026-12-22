@@ -103,7 +103,7 @@ export const UPGRADE = {
   // Added shard pull distance per Magnet level.
   magnetStep: 0.8,
   // A bouncing shot flies on for at least this long.
-  bounceLife: 1.2,
+  bounceLife: 1.4,
   // Wingmen fire once for this many of the ship's shots.
   wingmanShots: 2,
 };

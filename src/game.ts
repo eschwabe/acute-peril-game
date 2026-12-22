@@ -1495,12 +1495,15 @@ export class Game {
         if (!e.active || dead.has(e) || b.struck.has(e)) continue;
         if (circlesHit(b, b.radius, e, e.radius)) {
           b.struck.add(e);
-          if (b.pierce-- <= 0) spent.add(b);
           if (e.damage()) {
             dead.add(e);
             this.killEnemy(e);
           }
-          break;
+          // A piercing shot carries on, even to another enemy this same frame.
+          if (b.pierce-- <= 0) {
+            spent.add(b);
+            break;
+          }
         }
       }
     }
