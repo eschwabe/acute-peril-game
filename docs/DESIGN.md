@@ -128,7 +128,15 @@ and wave, for example "LEVEL 2 · WAVE 3/4", or the boss's name.
 
 - Each enemy type has a point value; tougher enemies are worth more.
 - Boss shields are worth 250 each and the boss core 5000 times the level.
-- Clearing a level adds 2000 times the level.
+- Clearing a level adds 2000 times the level (the multiplier doesn't apply).
+- **Multiplier:** destroyed enemies drop lime shards: 1 from Drifters and
+  Seekers, 2 from tougher enemies, none from Mites, 3 from each boss shield
+  and 15 from the boss. Shards fade after 6 seconds, so scoring big means
+  flying in to get them; they fly to the ship once it is close.
+- Shards raise the multiplier from ×1 to at most ×10. ×2 takes 5 shards and
+  each further step takes 2 more than the last. It multiplies the points for
+  everything destroyed. Losing a life resets it to ×1; a hit absorbed by a
+  shield doesn't.
 - The top 5 scores (with level reached and date) are saved in the browser's
   localStorage and shown on the title and game-over screens. A new entry is
   highlighted, and a new best gets a "NEW HIGH SCORE!" callout.

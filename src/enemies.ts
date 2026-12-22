@@ -15,18 +15,20 @@ interface EnemySpec {
   radius: number;
   speed: number;
   score: number;
+  /** Shards dropped when destroyed. */
+  shards: number;
   hp: number;
   color: number;
 }
 
 export const ENEMIES: Record<EnemyKind, EnemySpec> = {
-  drifter: { radius: 16, speed: 110, score: 50, hp: 1, color: 0xff3fd2 },
-  seeker: { radius: 15, speed: 170, score: 100, hp: 1, color: 0x3fe8ff },
-  dodger: { radius: 16, speed: 150, score: 150, hp: 1, color: 0x5dff6a },
-  lancer: { radius: 14, speed: 680, score: 200, hp: 2, color: 0xff4d4d },
-  splitter: { radius: 22, speed: 80, score: 200, hp: 3, color: 0xff9a2e },
-  mite: { radius: 8, speed: 230, score: 25, hp: 1, color: 0xffd23d },
-  orbiter: { radius: 15, speed: 1.3, score: 150, hp: 1, color: 0xa66bff },
+  drifter: { radius: 16, speed: 110, score: 50, shards: 1, hp: 1, color: 0xff3fd2 },
+  seeker: { radius: 15, speed: 170, score: 100, shards: 1, hp: 1, color: 0x3fe8ff },
+  dodger: { radius: 16, speed: 150, score: 150, shards: 2, hp: 1, color: 0x5dff6a },
+  lancer: { radius: 14, speed: 680, score: 200, shards: 2, hp: 2, color: 0xff4d4d },
+  splitter: { radius: 22, speed: 80, score: 200, shards: 2, hp: 3, color: 0xff9a2e },
+  mite: { radius: 8, speed: 230, score: 25, shards: 0, hp: 1, color: 0xffd23d },
+  orbiter: { radius: 15, speed: 1.3, score: 150, shards: 2, hp: 1, color: 0xa66bff },
 };
 
 /** What an enemy can see and do each frame. */
@@ -100,6 +102,7 @@ export class Enemy {
   tally = false;
   readonly radius: number;
   readonly score: number;
+  readonly shards: number;
   readonly color: number;
   readonly gfx = new Graphics();
   private hitFlash = 0;
@@ -122,6 +125,7 @@ export class Enemy {
     this.spec = ENEMIES[kind];
     this.radius = this.spec.radius;
     this.score = this.spec.score;
+    this.shards = this.spec.shards;
     this.color = this.spec.color;
     this.hp = this.spec.hp;
     this.spawnTimer = spawnTime;

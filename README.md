@@ -7,6 +7,9 @@ Fight through numbered levels. Each level is four waves and then a boss, and
 a meter at the top of the screen shows how far through the level you are.
 After the fifth level the game keeps going, harder each time.
 
+Destroyed enemies drop shards. Collect them to raise your score multiplier,
+up to ×10. Losing a life resets it.
+
 Built with [PixiJS](https://pixijs.com), TypeScript, and Vite. Every shape is
 drawn in code, so there are no image assets.
 

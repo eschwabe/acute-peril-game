@@ -6,6 +6,7 @@ export class Sfx {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private lastShot = 0;
+  private lastShard = 0;
   private music: Music | null = null;
   muted = false;
   musicOn = true;
@@ -137,6 +138,19 @@ export class Sfx {
   explode(big = false): void {
     this.burstNoise(big ? 0.9 : 0.35, big ? 0.8 : 0.35, big ? 3000 : 5000, 120);
     this.tone('sine', big ? 160 : 260, 40, big ? 0.6 : 0.2, big ? 0.6 : 0.25);
+  }
+
+  /** A soft tick; its pitch climbs with progress (0 to 1) to the next step. */
+  shard(progress: number): void {
+    const ctx = this.ready();
+    if (!ctx || ctx.currentTime - this.lastShard < 0.04) return;
+    this.lastShard = ctx.currentTime;
+    const f = 880 * 2 ** progress;
+    this.tone('triangle', f, f * 1.2, 0.08, 0.07);
+  }
+
+  multiplierUp(): void {
+    [988, 1319, 1760].forEach((f, i) => this.tone('triangle', f, f, 0.12, 0.1, i * 0.05));
   }
 
   spawn(): void {
