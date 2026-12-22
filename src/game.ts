@@ -2,17 +2,19 @@ import { Application, BlurFilter, Container, Graphics, Rectangle, Text, TextStyl
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { Boss } from './boss';
-import { ARENA, BOMB, BULLET, COLORS, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, WAVES } from './config';
+import { ARENA, BOMB, BULLET, COLORS, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WAVES } from './config';
 import { Enemy, type EnemyKind } from './enemies';
-import { Bullet, Echo, EnemyShot, Player } from './entities';
+import { Bullet, Echo, EnemyShot, Player, Wingman } from './entities';
 import { WarpGrid } from './grid';
 import { Input } from './input';
 import { circlesHit, clamp, dist2, pathHit, rand, type Vec } from './math';
 import { LevelMeter, type MeterView } from './meter';
 import { Particles } from './particles';
+import { UpgradePicker } from './picker';
 import { addScore, formatScores, loadScores } from './scores';
 import { Multiplier, Shard } from './shards';
 import { TouchControls } from './touch';
+import { Upgrades, type UpgradeId } from './upgrades';
 import { safeArea, type Insets } from './viewport';
 import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
 import {
@@ -24,7 +26,7 @@ import {
   type WavePlan,
 } from './waves';
 
-type State = 'title' | 'playing' | 'paused' | 'over';
+type State = 'title' | 'playing' | 'paused' | 'pick' | 'over';
 
 const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
@@ -66,6 +68,8 @@ export class Game {
   private readonly overlayScores: Text;
   private readonly logoShip = new Graphics();
 
+  private readonly picker = new UpgradePicker();
+
   private player = new Player();
   private bullets: Bullet[] = [];
   private shots: EnemyShot[] = [];
@@ -73,6 +77,7 @@ export class Game {
   private pickups: PowerUp[] = [];
   private shards: Shard[] = [];
   private echoes: Echo[] = [];
+  private wingmen: Wingman[] = [];
   private boss: Boss | null = null;
 
   private state: State = 'title';
@@ -82,6 +87,9 @@ export class Game {
   private multPopupTimer = 0;
   private lives = PLAYER.lives;
   private bombs = BOMB.start;
+  private readonly upgrades = new Upgrades();
+  /** Shots fired this run; wingmen join in on some of them. */
+  private shotCount = 0;
   private powers = { spread: 0, rapid: 0 };
   private time = 0;
   private fireCooldown = 0;
@@ -259,7 +267,7 @@ export class Game {
     );
     this.overlay.addChild(this.overlayDim, this.overlayContent);
 
-    app.stage.addChild(this.world, this.hud, this.flash, this.overlay, this.touch.view);
+    app.stage.addChild(this.world, this.hud, this.flash, this.overlay, this.picker.view, this.touch.view);
 
     this.showTitle();
     this.updateHud();
@@ -273,13 +281,30 @@ export class Game {
     });
 
     app.ticker.add((ticker) => this.tick(Math.min(ticker.deltaMS / 1000, 1 / 20)));
-    // Dev-only helpers on `window.__peril` for testing levels quickly; the
-    // production build drops this block.
-    if (import.meta.env.DEV) {
+    // Helpers on `window.__peril` for testing levels quickly, in dev mode or in
+    // a build with VITE_TEST_TOOLS set; the production build drops this block.
+    if (import.meta.env.DEV || import.meta.env.VITE_TEST_TOOLS) {
       (window as unknown as Record<string, unknown>).__peril = {
         killAll: () => this.clearEnemies(),
         spawn: (kind: EnemyKind, x: number, y: number) => !!this.spawnEnemy(kind, x, y, 0),
         givePower: (kind: PowerKind) => this.collect(kind),
+        /** Open the upgrade screen now, starting a run if there isn't one. */
+        pick: () => {
+          if (this.state === 'title' || this.state === 'over') this.start();
+          if (this.state === 'paused') this.resume();
+          if (this.state === 'playing') this.openPicker();
+        },
+        /** Skip to this level's boss, starting a run if there isn't one. */
+        skipToBoss: () => {
+          if (this.state === 'title' || this.state === 'over') this.start();
+          if (this.state === 'paused') this.resume();
+          if (this.state !== 'playing' || this.boss || this.cleared) return;
+          this.clearEnemies();
+          this.breakTimer = 0;
+          this.nextIndex = LEVELS.waves + 1;
+          this.startWave();
+        },
+        upgrade: (id: UpgradeId) => this.applyUpgrade(id),
         hurtBoss: (damage: number) => {
           if (!this.boss) return false;
           for (const hit of this.boss.bomb(damage)) this.onBossHit(hit);
@@ -303,6 +328,10 @@ export class Game {
           dashCharge: this.player.dashCharge,
           lives: this.lives,
           bombs: this.bombs,
+          shield: this.player.shield,
+          upgrades: this.upgrades.summary(),
+          bullets: this.bullets.length,
+          wingmen: this.wingmen.length,
         }),
       };
     }
@@ -375,6 +404,7 @@ export class Game {
     this.fitBanner();
     this.overlayDim.clear().rect(0, 0, w, h).fill({ color: COLORS.background, alpha: 0.6 });
     this.layoutOverlay();
+    if (this.state === 'pick') this.layoutPicker();
     this.flash.clear().rect(0, 0, w, h).fill(0xffffff);
     this.flash.alpha = this.flashAlpha;
   }
@@ -534,7 +564,7 @@ export class Game {
     this.multText.scale.set(this.hudScale * (1 + 0.5 * this.multPop));
     this.multFill.scale.x = mult.progress;
     const lives = this.lives > 5 ? `▲×${this.lives}` : '▲'.repeat(Math.max(0, this.lives));
-    const bombs = '✦'.repeat(this.bombs);
+    const bombs = this.bombs > 3 ? `✦×${this.bombs}` : '✦'.repeat(this.bombs);
     this.livesText.text = bombs ? `${bombs}   ${lives}` : lives;
     this.waveText.text = this.levelLabel();
     const labelW = this.waveText.width / this.waveText.scale.x;
@@ -547,17 +577,22 @@ export class Game {
     this.layoutScoreRow();
   }
 
+  /** True from the end of a level's boss fight until the next level starts. */
+  private get cleared(): boolean {
+    return this.waveDone && !!this.wave?.boss;
+  }
+
   private levelLabel(): string {
     const wave = this.wave;
     if (!wave) return '';
-    if (this.clearTimer > 0) return `LEVEL ${this.level} CLEAR`;
+    if (this.cleared) return `LEVEL ${this.level} CLEAR`;
     if (wave.boss) return `LEVEL ${this.level} · ${this.boss?.name ?? 'BOSS'}`;
     return `LEVEL ${this.level} · WAVE ${wave.index}/${LEVELS.waves}`;
   }
 
   private meterView(): MeterView {
     const wave = this.wave;
-    if (this.clearTimer > 0) return { phase: 'clear' };
+    if (this.cleared) return { phase: 'clear' };
     if (wave?.boss) {
       const b = this.boss;
       return b
@@ -580,6 +615,7 @@ export class Game {
     for (const p of this.pickups) p.gfx.destroy();
     for (const s of this.shards) s.gfx.destroy();
     for (const e of this.echoes) e.gfx.destroy();
+    for (const w of this.wingmen) w.gfx.destroy();
     this.boss?.gfx.destroy({ children: true });
     this.enemies = [];
     this.bullets = [];
@@ -587,6 +623,7 @@ export class Game {
     this.pickups = [];
     this.shards = [];
     this.echoes = [];
+    this.wingmen = [];
     this.multPopupTimer = 0;
     this.multPopup.visible = false;
     this.boss = null;
@@ -594,6 +631,9 @@ export class Game {
 
   private start(): void {
     this.clearEntities();
+    this.upgrades.reset();
+    this.syncUpgrades();
+    this.shotCount = 0;
     this.score = 0;
     this.multiplier.reset();
     this.multPop = 0;
@@ -626,15 +666,26 @@ export class Game {
   private pause(): void {
     this.state = 'paused';
     this.hideBanner();
+    const upgrades = this.upgradeLines();
     this.showOverlay(
       'PAUSED',
       this.touch.active
-        ? `Tap to resume\n\n${this.controlsHelp()}`
+        ? `Tap to resume\n\n${this.controlsHelp()}${upgrades}`
         : 'P or click to resume  ·  Q to quit\n\n' +
             'WASD move  ·  mouse aim  ·  hold click fire\n' +
             'Shift / E dash  ·  Space / right click bomb\n' +
-            'M mute  ·  N music',
+            'M mute  ·  N music' +
+            upgrades,
     );
+  }
+
+  /** The run's upgrades for the pause screen, two to a line. */
+  private upgradeLines(): string {
+    const names = this.upgrades.summary();
+    if (!names.length) return '';
+    let text = '\n\nUPGRADES';
+    names.forEach((name, i) => (text += (i % 2 ? '  ·  ' : '\n') + name));
+    return text;
   }
 
   private resume(): void {
@@ -646,6 +697,7 @@ export class Game {
     this.state = 'over';
     this.overTimer = 0;
     this.player.gfx.visible = false;
+    for (const w of this.wingmen) w.gfx.visible = false;
     this.hideBanner();
     this.sfx.gameOver();
     this.sfx.setIntensity(0);
@@ -696,6 +748,11 @@ export class Game {
           this.resume();
         }
         break;
+      case 'pick': {
+        const id = this.picker.update(dt, this.time, input, touch);
+        if (id) this.choose(id);
+        break;
+      }
       case 'over':
         // Short delay so a held fire button doesn't restart instantly.
         this.overTimer += dt;
@@ -796,6 +853,7 @@ export class Game {
     if (charging && p.dashCharge >= 1) this.sfx.dashReady();
     if (p.dashed) this.dashTrail();
     else this.shipTrail(dt);
+    for (const w of this.wingmen) w.update(dt, p);
 
     this.powers.spread = Math.max(0, this.powers.spread - dt);
     this.powers.rapid = Math.max(0, this.powers.rapid - dt);
@@ -810,15 +868,17 @@ export class Game {
     if (bombPressed && this.bombs > 0) this.bomb();
 
     this.bullets = this.bullets.filter((b) => {
-      if (b.update(dt)) return true;
+      const alive = b.update(dt);
       if (b.hitWall) {
         this.particles.burst(b.x, b.y, COLORS.bullet, 6, {
           speed: 250,
           life: 0.3,
-          angle: Math.atan2(-b.vy, -b.vx),
+          // Sparks fly back into the arena; a bounced shot already points there.
+          angle: alive ? Math.atan2(b.vy, b.vx) : Math.atan2(-b.vy, -b.vx),
           spread: 2.2,
         });
       }
+      if (alive) return true;
       b.gfx.destroy();
       return false;
     });
@@ -834,7 +894,7 @@ export class Game {
     });
 
     this.shards = this.shards.filter((s) => {
-      if (s.update(dt, this.time, this.player)) return true;
+      if (s.update(dt, this.time, this.player, this.upgrades.magnetRadius)) return true;
       s.gfx.destroy();
       return false;
     });
@@ -862,7 +922,8 @@ export class Game {
     const t = this.touch;
     if (!t.active) return;
     const playing = this.state === 'playing';
-    t.sticksEnabled = playing;
+    // Thumbs still landing as the upgrade cards appear stay sticks, not taps.
+    t.sticksEnabled = playing || (this.state === 'pick' && !this.picker.armed);
     t.setButton('pause', playing || this.state === 'paused', true);
     t.setButton('mute', true, !this.sfx.muted);
     t.setButton('music', true, this.sfx.musicOn);
@@ -883,6 +944,7 @@ export class Game {
     this.groupIndex = 0;
     this.groupTimer = 0.5;
     this.speedScale = levelSpec(this.level).speed;
+    if (this.upgrades.level('autoShield')) this.player.shield = true;
     if (wave.boss) {
       this.showBanner('WARNING: BOSS', 0xff2d6f, `LEVEL ${this.level}`, true);
       this.sfx.gameOver();
@@ -897,11 +959,7 @@ export class Game {
     if (this.clearTimer > 0) {
       this.clearTimer -= dt;
       if (!this.clearShown && this.clearTimer <= LEVELS.clearTime - 1.6) this.levelClear();
-      if (this.clearTimer <= 0) {
-        this.level += 1;
-        this.nextIndex = 1;
-        this.startWave();
-      }
+      if (this.clearTimer <= 0) this.openPicker();
       return;
     }
     if (this.breakTimer > 0) {
@@ -936,12 +994,69 @@ export class Game {
     if (wave.index === 2) this.addPickup(PowerUp.random(ARENA.width / 2, ARENA.height / 2));
   }
 
+  // ------------------------------------------------------------- upgrades
+
+  /** Freeze the run and offer upgrades. */
+  private openPicker(): void {
+    this.state = 'pick';
+    this.hideBanner();
+    this.hud.visible = false;
+    this.dashBuffer = 0;
+    this.sfx.setIntensity(0);
+    const ids = this.upgrades.offer();
+    this.picker.open(ids.map((id) => ({ id, level: this.upgrades.level(id) + 1 })));
+    this.layoutPicker();
+  }
+
+  private layoutPicker(): void {
+    const { width: w, height: h } = this.app.screen;
+    const safe = safeArea();
+    // Stacked cards reach the top corners, so keep them under the touch buttons.
+    if (this.touch.active && h > w) safe.top = this.touch.topButtonsBottom;
+    this.picker.layout(w, h, safe, this.touch.active);
+  }
+
+  /** Take an upgrade and carry on, into the next level if this one is done. */
+  private choose(id: UpgradeId): void {
+    this.picker.close();
+    this.hud.visible = true;
+    this.state = 'playing';
+    this.applyUpgrade(id);
+    this.sfx.upgrade();
+    this.sfx.setIntensity(this.boss ? 2 : 1);
+    if (this.cleared && this.clearTimer <= 0) {
+      this.level += 1;
+      this.nextIndex = 1;
+      this.startWave();
+    }
+    this.updateHud();
+  }
+
+  private applyUpgrade(id: UpgradeId): void {
+    this.upgrades.add(id);
+    this.syncUpgrades();
+    if (id === 'spareShip') this.lives += 1;
+    if (id === 'bombBay') this.bombs = this.upgrades.maxBombs;
+    if (id === 'autoShield') this.player.shield = true;
+  }
+
+  /** Bring the ship and its wingmen in line with the run's upgrades. */
+  private syncUpgrades(): void {
+    this.player.speed = this.upgrades.shipSpeed;
+    this.player.dashRecharge = this.upgrades.dashCooldown;
+    while (this.wingmen.length < this.upgrades.level('wingman')) {
+      const w = new Wingman(this.player, this.wingmen.length % 2 ? -1 : 1);
+      this.wingmen.push(w);
+      this.bulletLayer.addChild(w.gfx);
+    }
+  }
+
   /** The level-complete moment: a score bonus and a spare bomb. */
   private levelClear(): void {
     this.clearShown = true;
     const bonus = LEVELS.bonus * this.level;
     this.score += bonus;
-    this.bombs = Math.min(BOMB.max, this.bombs + 1);
+    this.bombs = Math.min(this.upgrades.maxBombs, this.bombs + 1);
     this.showBanner(
       `LEVEL ${this.level} CLEAR`,
       COLORS.player,
@@ -1080,16 +1195,26 @@ export class Game {
     const nose = p.radius * 1.4;
     for (const off of spreads) {
       const a = p.angle + off + rand(-0.03, 0.03);
-      const b = new Bullet(
-        p.x + Math.cos(p.angle) * nose,
-        p.y + Math.sin(p.angle) * nose,
-        Math.cos(a) * BULLET.speed + p.vx * 0.3,
-        Math.sin(a) * BULLET.speed + p.vy * 0.3,
-      );
-      this.bullets.push(b);
-      this.bulletLayer.addChild(b.gfx);
+      this.addBullet(p.x + Math.cos(p.angle) * nose, p.y + Math.sin(p.angle) * nose, a);
+    }
+    if (this.shotCount++ % UPGRADE.wingmanShots === 0) {
+      for (const w of this.wingmen) this.addBullet(w.x, w.y, p.angle + rand(-0.03, 0.03));
     }
     this.sfx.shoot();
+  }
+
+  /** Add one of the player's shots, with the run's upgrades. */
+  private addBullet(x: number, y: number, angle: number): void {
+    const b = new Bullet(
+      x,
+      y,
+      Math.cos(angle) * BULLET.speed + this.player.vx * 0.3,
+      Math.sin(angle) * BULLET.speed + this.player.vy * 0.3,
+    );
+    b.bounces = this.upgrades.level('ricochet');
+    b.pierce = this.upgrades.level('piercer');
+    this.bullets.push(b);
+    this.bulletLayer.addChild(b.gfx);
   }
 
   private addShot(x: number, y: number, vx: number, vy: number): void {
@@ -1346,7 +1471,7 @@ export class Game {
         this.player.shield = true;
         break;
       case 'bomb':
-        this.bombs = Math.min(BOMB.max, this.bombs + 1);
+        this.bombs = Math.min(this.upgrades.maxBombs, this.bombs + 1);
         break;
     }
     this.showBanner(POWER_LABELS[kind], POWER_COLORS[kind]);
@@ -1367,9 +1492,10 @@ export class Game {
         }
       }
       for (const e of this.enemies) {
-        if (!e.active || dead.has(e)) continue;
+        if (!e.active || dead.has(e) || b.struck.has(e)) continue;
         if (circlesHit(b, b.radius, e, e.radius)) {
-          spent.add(b);
+          b.struck.add(e);
+          if (b.pierce-- <= 0) spent.add(b);
           if (e.damage()) {
             dead.add(e);
             this.killEnemy(e);

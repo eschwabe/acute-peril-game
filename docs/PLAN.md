@@ -107,6 +107,14 @@ ends with a playable build.
 - It recharges in 1.3 seconds, shown by an arc around the ship and on the
   touch button.
 
+## Upgrade picks (done)
+
+- After each boss the player picks one of three random upgrades, which last
+  for the rest of the run and can be stacked: Ricochet, Wingman, Thrusters,
+  Piercer, Magnet, Quick Dash, Bomb Bay and Auto Shield.
+- Pick with a tap, a click or the keyboard. The pause screen lists the run's
+  upgrades.
+
 ## Future features
 
 Ideas for after the four planned steps:
@@ -115,6 +123,6 @@ Ideas for after the four planned steps:
 - **Levels with a progress meter** (done): each level shows a progress meter, and a boss appears at the end of the level.
 - **Score multiplier** (done): enemies drop small shards that raise a score multiplier; dying resets it.
 - **Dash** (done): a quick burst through enemies with a short cooldown.
-- **Upgrade picks**: after each boss, choose one of three upgrades, such as ricochet shots, a wingman or a faster ship.
+- **Upgrade picks** (done): after each boss, choose one of three upgrades, such as ricochet shots, a wingman or a faster ship.
 - **A unique boss for each level**: bosses that split apart, fire lasers or reshape the arena, instead of a tougher Hexarch every time.
 - **Arena hazards**: gravity wells that bend bullets and the grid, or walls that close in.

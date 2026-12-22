@@ -91,6 +91,23 @@ export const SHARD = {
   bossCore: 15,
 };
 
+export const UPGRADE = {
+  // Cards offered after each boss.
+  choices: 3,
+  // Seconds before a card can be picked, so held fire can't choose one.
+  armTime: 0.6,
+  // Added ship speed per Thrusters level.
+  speedStep: 0.15,
+  // Dash cooldown is multiplied by this per Quick Dash level.
+  dashScale: 0.7,
+  // Added shard pull distance per Magnet level.
+  magnetStep: 0.8,
+  // A bouncing shot flies on for at least this long.
+  bounceLife: 1.2,
+  // Wingmen fire once for this many of the ship's shots.
+  wingmanShots: 2,
+};
+
 export const LEVELS = {
   // Normal waves per level; a boss fight follows the last one.
   waves: 4,

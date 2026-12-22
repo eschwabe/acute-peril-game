@@ -57,6 +57,9 @@ export class TouchControls {
   firing = false;
   /** True on the frame a plain tap (not on a button or stick) ended. */
   tapped = false;
+  /** Where that tap ended, in screen space. */
+  tapX = 0;
+  tapY = 0;
 
   private readonly sticksGfx = new Graphics();
   private readonly buttons = new Map<ButtonId, Button>();
@@ -203,7 +206,11 @@ export class TouchControls {
     if (!role) return;
     this.roles.delete(e.pointerId);
     if (role === 'tap') {
-      if (!cancelled) this.tapped = true;
+      if (!cancelled) {
+        this.tapped = true;
+        this.tapX = e.clientX;
+        this.tapY = e.clientY;
+      }
     } else if (role === 'stick') {
       if (this.move?.id === e.pointerId) this.move = null;
       if (this.aim?.id === e.pointerId) this.aim = null;

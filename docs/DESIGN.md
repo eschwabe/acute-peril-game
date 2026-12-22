@@ -68,6 +68,31 @@ is a possible later addition.
 - Recharges in 1.3 seconds, shown by an arc around the ship that closes, with
   a quiet blip when it's ready. A press just before then still counts.
 
+## Upgrades
+
+After each level's boss, the game freezes and offers three different upgrades
+picked at random. The player takes one, and the next level starts. Upgrades
+last until the run ends, and the pause screen lists them.
+
+| Upgrade | Effect per level | Levels |
+| --- | --- | --- |
+| Ricochet | Shots bounce off the walls once more | 2 |
+| Wingman | A small ship flies beside you and fires half as often; it can't be hurt | 2 |
+| Thrusters | 15% more speed and acceleration | 3 |
+| Piercer | Shots pass through one more enemy (boss parts still stop them) | 2 |
+| Magnet | Shards are pulled in from 80% farther | 2 |
+| Quick Dash | The dash recharges in 30% less time | 2 |
+| Bomb Bay | Carry one more bomb, and refill them all | 2 |
+| Auto Shield | A shield at the start of every wave | 1 |
+
+- Upgrades at their highest level aren't offered. Once fewer than three are
+  left, a Spare Ship card (one extra life) joins them.
+- Cards can't be picked for the first 0.6 seconds, so a player still firing
+  doesn't choose one by accident.
+- For testing, dev mode has `__peril.pick()`, `__peril.skipToBoss()` and
+  `__peril.upgrade(id)` in the browser console. Building with
+  `VITE_TEST_TOOLS=1` keeps them in a production build.
+
 ## Enemies
 
 Each enemy is a basic shape, or for harder enemies a combination of shapes.
@@ -121,7 +146,8 @@ and two power-ups. During the fight the level meter becomes its health bar.
 - A wave ends when its last group has spawned and at most two enemies remain
   (or after 40 seconds), followed by a short break and a "WAVE N" banner.
 - Beating the boss gives a "LEVEL N CLEAR" moment: a short pause, a score
-  bonus of 2000 times the level, and a spare bomb. Then the next level starts.
+  bonus of 2000 times the level, and a spare bomb. Then the player picks an
+  upgrade and the next level starts.
 - For testing, add `?level=N` to the URL to start at level N, and
   `&wave=K` to start at wave K of it (wave 5 is the boss). The older
   `?wave=N` still works: it counts waves and boss fights across levels, so
@@ -159,7 +185,9 @@ and wave, for example "LEVEL 2 · WAVE 3/4", or the boss's name.
 
 - **Title:** a glowing logo with the triangle ship, controls, and the high
   score table, over a live "attract mode" arena with harmless drifting enemies.
-- **Pause:** controls reminder, resume or quit to title. The game also pauses
+- **Upgrade pick:** three cards over the frozen arena, side by side or stacked
+  on tall screens.
+- **Pause:** controls reminder, the run's upgrades, resume or quit to title. The game also pauses
   when the tab is hidden.
 - **Game over:** final score, placement, and the high score table.
 
@@ -173,7 +201,7 @@ level leaves one in the middle of the arena. Pickups blink and vanish after 9 se
 | Spread | Three-line fan | Three-way shot for 10 seconds |
 | Rapid | Double chevron | Double fire rate for 10 seconds |
 | Shield | Ring | Absorbs one hit |
-| Bomb | Star | One extra bomb (max 3) |
+| Bomb | Star | One extra bomb (max 3, more with Bomb Bay) |
 
 ## Audio and visuals
 

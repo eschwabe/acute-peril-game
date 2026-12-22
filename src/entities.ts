@@ -1,5 +1,5 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
-import { ARENA, BULLET, COLORS, DASH, PLAYER, SHOT } from './config';
+import { ARENA, BULLET, COLORS, DASH, PLAYER, SHOT, UPGRADE } from './config';
 import { clamp, type Vec } from './math';
 
 const SHAPE_STROKE = 3;
@@ -31,6 +31,9 @@ export class Player {
   radius = PLAYER.radius;
   invuln = 0;
   shield = false;
+  /** Changed by upgrades: a multiplier on flying speed, and the dash's recharge time. */
+  speed = 1;
+  dashRecharge: number = DASH.cooldown;
   /** Where the ship was before the latest update, for sweeping its path. */
   readonly from: Vec = { x: 0, y: 0 };
   /** True if any of the latest update was spent dashing. */
@@ -71,7 +74,7 @@ export class Player {
 
   /** How far the dash has recharged, 0 to 1. */
   get dashCharge(): number {
-    return this.dashing ? 0 : 1 - this.dashCooldown / DASH.cooldown;
+    return this.dashing ? 0 : 1 - this.dashCooldown / this.dashRecharge;
   }
 
   /** Nothing can hurt the ship while it blinks, dashes or has just dashed. */
@@ -86,7 +89,7 @@ export class Player {
     this.dashX = len > 0 ? x / len : Math.cos(this.angle);
     this.dashY = len > 0 ? y / len : Math.sin(this.angle);
     this.dashTime = DASH.time;
-    this.dashCooldown = DASH.cooldown;
+    this.dashCooldown = this.dashRecharge;
     this.dashGrace = DASH.grace;
     return true;
   }
@@ -104,8 +107,8 @@ export class Player {
       dt -= dashDt;
       this.moveBy(this.dashX * DASH.speed * dashDt, this.dashY * DASH.speed * dashDt);
       // Come out of it at full speed.
-      this.vx = this.dashX * PLAYER.maxSpeed;
-      this.vy = this.dashY * PLAYER.maxSpeed;
+      this.vx = this.dashX * PLAYER.maxSpeed * this.speed;
+      this.vy = this.dashY * PLAYER.maxSpeed * this.speed;
     }
     if (!this.dashing) {
       this.fly(dt, moveX, moveY);
@@ -118,15 +121,17 @@ export class Player {
   private fly(dt: number, moveX: number, moveY: number): void {
     // Full-strength diagonals for keys; analog sticks keep their partial push.
     const len = Math.max(1, Math.hypot(moveX, moveY));
-    this.vx += (moveX / len) * PLAYER.accel * dt;
-    this.vy += (moveY / len) * PLAYER.accel * dt;
+    const accel = PLAYER.accel * this.speed;
+    const maxSpeed = PLAYER.maxSpeed * this.speed;
+    this.vx += (moveX / len) * accel * dt;
+    this.vy += (moveY / len) * accel * dt;
     const damping = Math.exp(-PLAYER.drag * dt);
     this.vx *= damping;
     this.vy *= damping;
     const speed = Math.hypot(this.vx, this.vy);
-    if (speed > PLAYER.maxSpeed) {
-      this.vx *= PLAYER.maxSpeed / speed;
-      this.vy *= PLAYER.maxSpeed / speed;
+    if (speed > maxSpeed) {
+      this.vx *= maxSpeed / speed;
+      this.vy *= maxSpeed / speed;
     }
     this.moveBy(this.vx * dt, this.vy * dt);
   }
@@ -171,10 +176,45 @@ export class Echo {
   }
 }
 
+/** A small ship from the Wingman upgrade. It keeps station beside the player. */
+export class Wingman {
+  x: number;
+  y: number;
+  readonly gfx = new Graphics(SHIP);
+
+  /** `side` is 1 or -1: which side of the ship it flies on. */
+  constructor(
+    player: Player,
+    private readonly side: number,
+  ) {
+    this.x = player.x;
+    this.y = player.y;
+    this.gfx.scale.set(0.6);
+  }
+
+  update(dt: number, p: Player): void {
+    const cos = Math.cos(p.angle);
+    const sin = Math.sin(p.angle);
+    const back = -14;
+    const out = 38 * this.side;
+    const k = 1 - Math.exp(-12 * dt);
+    const m = 10;
+    this.x += (clamp(p.x + cos * back - sin * out, m, ARENA.width - m) - this.x) * k;
+    this.y += (clamp(p.y + sin * back + cos * out, m, ARENA.height - m) - this.y) * k;
+    this.gfx.position.set(this.x, this.y);
+    this.gfx.rotation = p.angle;
+  }
+}
+
 export class Bullet {
   life = BULLET.life;
   radius = BULLET.radius;
-  /** Set when the bullet left the arena this frame. */
+  /** Wall bounces and extra enemies this shot has left, from upgrades. */
+  bounces = 0;
+  pierce = 0;
+  /** Enemies already hit, so a piercing shot damages each one once. */
+  readonly struck = new Set<object>();
+  /** Set when the bullet hit the arena's edge this frame. */
   hitWall = false;
   readonly gfx = new Graphics();
 
@@ -194,10 +234,26 @@ export class Bullet {
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.life -= dt;
-    this.gfx.position.set(this.x, this.y);
-    const inside = this.x > 0 && this.x < ARENA.width && this.y > 0 && this.y < ARENA.height;
+    let inside = this.x > 0 && this.x < ARENA.width && this.y > 0 && this.y < ARENA.height;
     this.hitWall = !inside;
+    if (!inside && this.bounces > 0) {
+      this.bounces -= 1;
+      this.bounce();
+      inside = true;
+    }
+    this.gfx.position.set(this.x, this.y);
     return this.life > 0 && inside;
+  }
+  /** Turn back into the arena off whichever wall was crossed. */
+  private bounce(): void {
+    if (this.x <= 0 || this.x >= ARENA.width) this.vx = -this.vx;
+    if (this.y <= 0 || this.y >= ARENA.height) this.vy = -this.vy;
+    this.x = clamp(this.x, 1, ARENA.width - 1);
+    this.y = clamp(this.y, 1, ARENA.height - 1);
+    this.life = Math.max(this.life, UPGRADE.bounceLife);
+    // It can hit the same enemy again on the way back.
+    this.struck.clear();
+    this.gfx.rotation = Math.atan2(this.vy, this.vx);
   }
 }
 
