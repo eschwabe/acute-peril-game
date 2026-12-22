@@ -23,6 +23,7 @@ static page on a personal website.
 | Mouse | Aim |
 | Left mouse button (hold) | Fire |
 | P or Esc | Pause |
+| Shift or E | Dash through enemies |
 | Space or right click | Bomb (clears the screen) |
 | M | Mute all sound |
 | N | Music on or off |
@@ -37,6 +38,7 @@ controls instead:
 | Left half of the screen | Floating move stick (appears where the thumb lands) |
 | Right half of the screen | Floating aim stick; fires while held |
 | Star button, bottom right | Bomb |
+| Chevron button, next to the star | Dash; its rim fills as it recharges |
 | Buttons, top right | Pause, mute, music |
 | Tap | Start, resume, play again |
 | Quit button (while paused) | Quit to the title screen |
@@ -53,6 +55,18 @@ is a possible later addition.
   near the ship, and grants a short period of invulnerability. A shield
   absorbs one hit instead.
 - The run ends when the last life is lost.
+
+### Dash
+
+- A burst of about 270 units (a fifth of the arena's width) in 0.18 seconds,
+  in the direction the ship is being moved, or straight ahead if it isn't.
+- Destroys every enemy in its path for normal points and shards, whatever its
+  toughness. Enemies still fading in aren't hit.
+- Nothing can hurt the ship during a dash or for 0.2 seconds after it.
+- Passes through the boss, dealing 5 damage to each shield it touches, and to
+  the core once it is exposed.
+- Recharges in 1.3 seconds, shown by an arc around the ship that closes, with
+  a quiet blip when it's ready. A press just before then still counts.
 
 ## Enemies
 

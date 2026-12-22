@@ -1,8 +1,25 @@
-import { Container, Graphics } from 'pixi.js';
-import { ARENA, BULLET, COLORS, PLAYER, SHOT } from './config';
+import { Container, Graphics, GraphicsContext } from 'pixi.js';
+import { ARENA, BULLET, COLORS, DASH, PLAYER, SHOT } from './config';
 import { clamp, type Vec } from './math';
 
 const SHAPE_STROKE = 3;
+
+/** The ship's outline, shared by the ship and the echoes a dash leaves. */
+const SHIP = new GraphicsContext()
+  .poly(
+    [
+      PLAYER.radius * 1.4, 0,
+      -PLAYER.radius, PLAYER.radius * 0.8,
+      -PLAYER.radius * 0.55, 0,
+      -PLAYER.radius, -PLAYER.radius * 0.8,
+    ],
+    true,
+  )
+  .fill({ color: COLORS.player, alpha: 0.15 })
+  .stroke({ width: SHAPE_STROKE, color: COLORS.player, join: 'round' });
+
+/** Radius of the arc around the ship that shows the dash recharging. */
+const RECHARGE_RADIUS = PLAYER.radius * 1.7;
 
 /** The player's ship: an acute triangle pointing toward the cursor. */
 export class Player {
@@ -14,8 +31,18 @@ export class Player {
   radius = PLAYER.radius;
   invuln = 0;
   shield = false;
+  /** Where the ship was before the latest update, for sweeping its path. */
+  readonly from: Vec = { x: 0, y: 0 };
+  /** True if any of the latest update was spent dashing. */
+  dashed = false;
+  private dashTime = 0;
+  private dashCooldown = 0;
+  private dashGrace = 0;
+  private dashX = 1;
+  private dashY = 0;
   readonly gfx = new Container();
-  private readonly ship = new Graphics();
+  private readonly ship = new Graphics(SHIP);
+  private readonly recharge = new Graphics();
   private readonly shieldGfx = new Graphics();
 
   constructor() {
@@ -25,11 +52,7 @@ export class Player {
       .fill({ color: COLORS.shield, alpha: 0.08 })
       .stroke({ width: 2, color: COLORS.shield, alpha: 0.9 });
     this.shieldGfx.visible = false;
-    this.gfx.addChild(this.shieldGfx, this.ship);
-    this.ship
-      .poly([r * 1.4, 0, -r, r * 0.8, -r * 0.55, 0, -r, -r * 0.8], true)
-      .fill({ color: COLORS.player, alpha: 0.15 })
-      .stroke({ width: SHAPE_STROKE, color: COLORS.player, join: 'round' });
+    this.gfx.addChild(this.shieldGfx, this.recharge, this.ship);
   }
 
   reset(): void {
@@ -38,9 +61,61 @@ export class Player {
     this.vx = this.vy = 0;
     this.invuln = PLAYER.invulnTime;
     this.shield = false;
+    this.dashed = false;
+    this.dashTime = this.dashCooldown = this.dashGrace = 0;
+  }
+
+  get dashing(): boolean {
+    return this.dashTime > 0;
+  }
+
+  /** How far the dash has recharged, 0 to 1. */
+  get dashCharge(): number {
+    return this.dashing ? 0 : 1 - this.dashCooldown / DASH.cooldown;
+  }
+
+  /** Nothing can hurt the ship while it blinks, dashes or has just dashed. */
+  get safe(): boolean {
+    return this.invuln > 0 || this.dashed || this.dashGrace > 0;
+  }
+
+  /** Dash along a direction, or straight ahead if it's zero. */
+  dash(x: number, y: number): boolean {
+    if (this.dashCharge < 1) return false;
+    const len = Math.hypot(x, y);
+    this.dashX = len > 0 ? x / len : Math.cos(this.angle);
+    this.dashY = len > 0 ? y / len : Math.sin(this.angle);
+    this.dashTime = DASH.time;
+    this.dashCooldown = DASH.cooldown;
+    this.dashGrace = DASH.grace;
+    return true;
   }
 
   update(dt: number, moveX: number, moveY: number, aim: Vec): void {
+    this.from.x = this.x;
+    this.from.y = this.y;
+    this.invuln = Math.max(0, this.invuln - dt);
+    // Dash for exactly its length whatever the frame rate, then fly normally
+    // for the rest of the frame.
+    const dashDt = Math.min(dt, this.dashTime);
+    this.dashed = dashDt > 0;
+    if (this.dashed) {
+      this.dashTime -= dashDt;
+      dt -= dashDt;
+      this.moveBy(this.dashX * DASH.speed * dashDt, this.dashY * DASH.speed * dashDt);
+      // Come out of it at full speed.
+      this.vx = this.dashX * PLAYER.maxSpeed;
+      this.vy = this.dashY * PLAYER.maxSpeed;
+    }
+    if (!this.dashing) {
+      this.fly(dt, moveX, moveY);
+      this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+      this.dashGrace = Math.max(0, this.dashGrace - dt);
+    }
+    this.angle = Math.atan2(aim.y - this.y, aim.x - this.x);
+  }
+
+  private fly(dt: number, moveX: number, moveY: number): void {
     // Full-strength diagonals for keys; analog sticks keep their partial push.
     const len = Math.max(1, Math.hypot(moveX, moveY));
     this.vx += (moveX / len) * PLAYER.accel * dt;
@@ -53,10 +128,12 @@ export class Player {
       this.vx *= PLAYER.maxSpeed / speed;
       this.vy *= PLAYER.maxSpeed / speed;
     }
-    this.x = clamp(this.x + this.vx * dt, this.radius, ARENA.width - this.radius);
-    this.y = clamp(this.y + this.vy * dt, this.radius, ARENA.height - this.radius);
-    this.angle = Math.atan2(aim.y - this.y, aim.x - this.x);
-    this.invuln = Math.max(0, this.invuln - dt);
+    this.moveBy(this.vx * dt, this.vy * dt);
+  }
+
+  private moveBy(dx: number, dy: number): void {
+    this.x = clamp(this.x + dx, this.radius, ARENA.width - this.radius);
+    this.y = clamp(this.y + dy, this.radius, ARENA.height - this.radius);
   }
 
   sync(time: number): void {
@@ -64,8 +141,33 @@ export class Player {
     this.ship.rotation = this.angle;
     this.shieldGfx.visible = this.shield;
     this.shieldGfx.scale.set(1 + 0.06 * Math.sin(time * 6));
+    this.recharge.clear();
+    if (this.dashCharge < 1) {
+      const start = -Math.PI / 2;
+      this.recharge
+        .arc(0, 0, RECHARGE_RADIUS, start, start + Math.PI * 2 * this.dashCharge)
+        .stroke({ width: 2, color: COLORS.dash, alpha: 0.7 });
+    }
     // Blink while invulnerable.
     this.gfx.alpha = this.invuln > 0 ? (Math.floor(time * 12) % 2 ? 0.25 : 1) : 1;
+  }
+}
+
+/** A fading copy of the ship, left along a dash. */
+export class Echo {
+  private life = 0.3;
+  readonly gfx = new Graphics(SHIP);
+
+  constructor(x: number, y: number, angle: number) {
+    this.gfx.position.set(x, y);
+    this.gfx.rotation = angle;
+  }
+
+  /** Returns false once the echo has faded away. */
+  update(dt: number): boolean {
+    this.life -= dt;
+    this.gfx.alpha = Math.max(0, this.life / 0.3) * 0.6;
+    return this.life > 0;
   }
 }
 

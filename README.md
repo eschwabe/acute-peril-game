@@ -10,6 +10,8 @@ After the fifth level the game keeps going, harder each time.
 Destroyed enemies drop shards. Collect them to raise your score multiplier,
 up to ×10. Losing a life resets it.
 
+Dash to burst through enemies unharmed, then wait a moment for it to recharge.
+
 Built with [PixiJS](https://pixijs.com), TypeScript, and Vite. Every shape is
 drawn in code, so there are no image assets.
 
@@ -29,6 +31,7 @@ Then open the URL Vite prints (usually http://localhost:5173).
 - **W A S D** (or arrow keys): move
 - **Mouse**: aim
 - **Hold left click**: fire
+- **Shift** or **E**: dash through enemies
 - **Space** or **right click**: bomb
 - **P** or **Esc**: pause
 - **M**: mute all sound
@@ -40,6 +43,7 @@ On a phone or tablet:
 - **Left thumb** (anywhere on the left half): move
 - **Right thumb** (anywhere on the right half): aim and fire while held
 - **Star button** (bottom right): bomb
+- **Chevron button** (next to it): dash
 - **Pause, sound and music buttons** (top right)
 - **Tap** to start, resume, or play again; **Quit** on the pause screen
 

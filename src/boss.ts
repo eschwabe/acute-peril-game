@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import { ARENA, SHOT } from './config';
-import { clamp, type Vec } from './math';
+import { circlesHit, clamp, pathHit, type Vec } from './math';
 
 const CORE_COLOR = 0xff2d6f;
 const SHIELD_COLOR = 0xffb02e;
@@ -186,39 +186,50 @@ export class Boss {
   /** Test a bullet against the boss. Shields block shots aimed at the core. */
   hitTest(p: Vec, radius: number, damage = 1): BossHit {
     for (const s of this.shields) {
-      if (s.hp <= 0) continue;
-      if ((p.x - s.x) ** 2 + (p.y - s.y) ** 2 < (radius + SHIELD_RADIUS) ** 2) {
-        s.hp -= damage;
-        s.flash = 0.06;
-        if (s.hp <= 0) {
-          s.gfx.visible = false;
-          return {
-            hit: true,
-            destroyed: { x: s.x, y: s.y, color: SHIELD_COLOR, score: 250, core: false },
-          };
-        }
-        return { hit: true };
-      }
+      if (s.hp > 0 && circlesHit(p, radius, s, SHIELD_RADIUS)) return this.hitShield(s, damage);
     }
-    if ((p.x - this.x) ** 2 + (p.y - this.y) ** 2 < (radius + CORE_RADIUS) ** 2) {
-      if (!this.exposed || this.entering) return { hit: true }; // absorbed
-      this.coreHp -= damage;
-      this.flash = 0.06;
-      if (this.coreHp <= 0) {
-        return {
-          hit: true,
-          destroyed: {
-            x: this.x,
-            y: this.y,
-            color: CORE_COLOR,
-            score: 5000 * this.level,
-            core: true,
-          },
-        };
-      }
-      return { hit: true };
-    }
+    if (circlesHit(p, radius, this, CORE_RADIUS)) return this.hitCore(damage);
     return { hit: false };
+  }
+
+  /**
+   * Damage everything along the ship's path. Parts in `already` are skipped,
+   * and parts hit are added to it, so one dash hits each part once.
+   */
+  ram(from: Vec, to: Vec, radius: number, damage: number, already: Set<object>): BossHit[] {
+    const results: BossHit[] = [];
+    for (const s of this.shields) {
+      if (s.hp <= 0 || already.has(s) || !pathHit(from, to, radius, s, SHIELD_RADIUS)) continue;
+      already.add(s);
+      results.push(this.hitShield(s, damage));
+    }
+    if (!already.has(this) && pathHit(from, to, radius, this, CORE_RADIUS)) {
+      already.add(this);
+      results.push(this.hitCore(damage));
+    }
+    return results;
+  }
+
+  private hitShield(s: Shield, damage: number): BossHit {
+    s.hp -= damage;
+    s.flash = 0.06;
+    if (s.hp > 0) return { hit: true };
+    s.gfx.visible = false;
+    return {
+      hit: true,
+      destroyed: { x: s.x, y: s.y, color: SHIELD_COLOR, score: 250, core: false },
+    };
+  }
+
+  private hitCore(damage: number): BossHit {
+    if (!this.exposed || this.entering) return { hit: true }; // absorbed
+    this.coreHp -= damage;
+    this.flash = 0.06;
+    if (this.coreHp > 0) return { hit: true };
+    return {
+      hit: true,
+      destroyed: { x: this.x, y: this.y, color: CORE_COLOR, score: 5000 * this.level, core: true },
+    };
   }
 
   /** Bomb damage: hits every shield, then the core. */

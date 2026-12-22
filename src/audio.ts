@@ -140,6 +140,16 @@ export class Sfx {
     this.tone('sine', big ? 160 : 260, 40, big ? 0.6 : 0.2, big ? 0.6 : 0.25);
   }
 
+  dash(): void {
+    this.burstNoise(0.25, 0.4, 900, 6000);
+    this.tone('sawtooth', 180, 720, 0.18, 0.06);
+  }
+
+  /** A quiet blip when the dash has recharged. */
+  dashReady(): void {
+    this.tone('sine', 660, 990, 0.09, 0.06);
+  }
+
   /** A soft tick; its pitch climbs with progress (0 to 1) to the next step. */
   shard(progress: number): void {
     const ctx = this.ready();

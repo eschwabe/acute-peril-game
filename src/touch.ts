@@ -6,7 +6,7 @@
 import { Container, Graphics, Text } from 'pixi.js';
 import { COLORS } from './config';
 
-export type ButtonId = 'pause' | 'mute' | 'music' | 'bomb' | 'quit';
+export type ButtonId = 'pause' | 'mute' | 'music' | 'bomb' | 'dash' | 'quit';
 
 interface Stick {
   id: number;
@@ -22,8 +22,9 @@ interface Button {
   y: number;
   r: number;
   visible: boolean;
-  /** For toggles: true = on. For bomb: false = empty. */
+  /** For toggles: true = on. For bomb: false = empty. For dash: false = recharging. */
   on: boolean;
+  /** Bombs left, or how far the dash has recharged (0 to 1). */
   count: number;
   held: boolean;
   root: Container;
@@ -73,7 +74,7 @@ export class TouchControls {
   constructor(target: HTMLElement) {
     this.view.visible = false;
     this.view.addChild(this.sticksGfx);
-    for (const id of ['pause', 'mute', 'music', 'bomb', 'quit'] as ButtonId[]) {
+    for (const id of ['pause', 'mute', 'music', 'bomb', 'dash', 'quit'] as ButtonId[]) {
       const b: Button = {
         id,
         x: 0,
@@ -299,6 +300,12 @@ export class TouchControls {
     this.place('music', right - gap * 2, y, small);
     const bombR = Math.max(28, Math.min(38, Math.min(w, h) * 0.075));
     this.place('bomb', w - inset.right - 18 - bombR, h - inset.bottom - 18 - bombR, bombR);
+    // The dash button sits next to the bomb: above it in landscape, where the
+    // thumb rests by the edge, and beside it in portrait.
+    const bomb = this.buttons.get('bomb')!;
+    const step = bombR * 2 + 22;
+    if (w > h) this.place('dash', bomb.x, bomb.y - step, bombR);
+    else this.place('dash', bomb.x - step, bomb.y, bombR);
     // Bottom-left corner, clear of the centred pause text (pill is 3.2r by 1.2r).
     const quitR = 30;
     this.place('quit', inset.left + 16 + quitR * 1.6, h - inset.bottom - 16 - quitR * 0.6, quitR);
@@ -363,8 +370,9 @@ export class TouchControls {
     b.root.visible = b.visible;
     if (!b.visible) return;
     b.root.position.set(b.x, b.y);
-    const color = b.id === 'bomb' ? COLORS.text : BUTTON_COLOR;
-    const dim = b.id === 'bomb' && b.count === 0 ? 0.35 : 1;
+    const color =
+      b.id === 'bomb' ? COLORS.text : b.id === 'dash' ? COLORS.dash : BUTTON_COLOR;
+    const dim = (b.id === 'bomb' || b.id === 'dash') && !b.on ? 0.35 : 1;
     const a = (b.held ? 1 : 0.7) * dim;
     if (b.id === 'quit') {
       g.roundRect(-b.r * 1.6, -b.r * 0.6, b.r * 3.2, b.r * 1.2, b.r * 0.6);
@@ -406,6 +414,20 @@ export class TouchControls {
           b.label.text = `${b.count}`;
           b.label.position.set(b.r * 0.62, b.r * 0.62);
           b.label.alpha = a;
+        }
+        break;
+      }
+      case 'dash': {
+        // Double chevron, with the rim filling up as the dash recharges.
+        for (const x of [-7 * s, 2 * s]) {
+          g.moveTo(x, -7 * s).lineTo(x + 7 * s, 0).lineTo(x, 7 * s);
+        }
+        g.stroke({ ...line, width: 3 });
+        if (!b.on && b.count > 0) {
+          const start = -Math.PI / 2;
+          g.beginPath()
+            .arc(0, 0, b.r, start, start + Math.PI * 2 * b.count)
+            .stroke({ width: 3, color, alpha: 0.9 });
         }
         break;
       }
