@@ -1,6 +1,7 @@
 import { Graphics, GraphicsContext } from 'pixi.js';
-import { ARENA, COLORS, SHARD } from './config';
-import { clamp, dist2, rand, type Vec } from './math';
+import { COLORS, SHARD } from './config';
+import { FIELD } from './field';
+import { dist2, rand, type Vec } from './math';
 
 /** Every shard draws the same sliver, so they share one shape. */
 const SHAPE = new GraphicsContext()
@@ -50,8 +51,8 @@ export class Shard {
       this.vx *= drag;
       this.vy *= drag;
       const m = this.radius;
-      this.x = clamp(this.x + this.vx * dt, m, ARENA.width - m);
-      this.y = clamp(this.y + this.vy * dt, m, ARENA.height - m);
+      this.x = FIELD.clampX(this.x + this.vx * dt, m);
+      this.y = FIELD.clampY(this.y + this.vy * dt, m);
       // Blink before vanishing.
       this.gfx.alpha = this.life < 1.5 && Math.floor(time * 10) % 2 ? 0.25 : 1;
     }

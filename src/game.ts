@@ -1,10 +1,11 @@
 import { Application, BlurFilter, Container, Graphics, Rectangle, Text, TextStyle } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
-import { Boss } from './boss';
+import { bossName, bossSpec, createBoss, type Beam, type Boss, type BossHit, type BossSound } from './bosses';
 import { ARENA, BOMB, BULLET, COLORS, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WAVES } from './config';
 import { Enemy, type EnemyKind } from './enemies';
 import { Bullet, Echo, EnemyShot, Player, Wingman } from './entities';
+import { FIELD } from './field';
 import { WarpGrid } from './grid';
 import { Input } from './input';
 import { circlesHit, clamp, dist2, pathHit, rand, type Vec } from './math';
@@ -304,6 +305,19 @@ export class Game {
           this.nextIndex = LEVELS.waves + 1;
           this.startWave();
         },
+        /**
+         * Start a fresh run at a level and wave (its boss by default), with as
+         * many random upgrades as a player would have by then.
+         */
+        goTo: (level: number, wave = LEVELS.waves + 1) => {
+          this.picker.close();
+          this.start();
+          for (let i = 1; i < level; i++) this.applyUpgrade(this.upgrades.offer()[0]);
+          this.level = level;
+          this.breakTimer = 0;
+          this.nextIndex = wave;
+          this.startWave();
+        },
         upgrade: (id: UpgradeId) => this.applyUpgrade(id),
         hurtBoss: (damage: number) => {
           if (!this.boss) return false;
@@ -315,8 +329,17 @@ export class Game {
           level: this.level,
           wave: this.wave?.index ?? 0,
           boss: this.boss
-            ? { hp: this.boss.hp, maxHp: this.boss.maxHp, name: this.boss.name }
+            ? {
+                hp: this.boss.hp,
+                maxHp: this.boss.maxHp,
+                name: this.boss.name,
+                exposed: this.boss.exposed,
+                beams: this.boss.beams,
+                hazards: this.boss.hazards(),
+              }
             : null,
+          field: { left: FIELD.left, top: FIELD.top, right: FIELD.right, bottom: FIELD.bottom },
+          shots: this.shots.map((s) => ({ x: s.x, y: s.y, vx: s.vx, vy: s.vy })),
           meter: this.meter.shown,
           clearing: this.clearTimer > 0,
           enemies: this.enemies.length,
@@ -627,6 +650,7 @@ export class Game {
     this.multPopupTimer = 0;
     this.multPopup.visible = false;
     this.boss = null;
+    FIELD.reset();
   }
 
   private start(): void {
@@ -788,6 +812,7 @@ export class Game {
         return false;
       });
       this.grid.update(dt);
+      FIELD.update(dt);
       this.trauma = Math.max(0, this.trauma - FX.shakeDecay * dt);
       this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.5);
       this.updateMultPopup(dt);
@@ -800,7 +825,7 @@ export class Game {
       }
     }
     this.flash.alpha = this.flashAlpha;
-    this.grid.draw();
+    this.grid.draw(this.time);
     this.applyShake();
     this.player.sync(this.time);
     this.syncTouch();
@@ -904,7 +929,11 @@ export class Game {
     this.updateEnemies(dt);
     this.boss?.update(dt, this.player, {
       shoot: (x, y, vx, vy) => this.addShot(x, y, vx, vy),
-      summon: (x, y) => this.spawnEnemy(this.summonKind(), clamp(x, 40, ARENA.width - 40), y),
+      summon: (x, y, kind) => this.spawnEnemy(kind ?? this.summonKind(), x, y),
+      sparks: (x, y, color, count) =>
+        this.particles.burst(x, y, color, count, { speed: 420, life: 0.5 }),
+      sound: (kind) => this.bossSound(kind),
+      shake: (amount) => this.shake(amount),
     });
     this.handleCollisions();
     if (this.state === 'playing') this.meter.update(dt, this.meterView(), this.time);
@@ -944,9 +973,10 @@ export class Game {
     this.groupIndex = 0;
     this.groupTimer = 0.5;
     this.speedScale = levelSpec(this.level).speed;
+    this.meter.boss = bossSpec(this.level);
     if (this.upgrades.level('autoShield')) this.player.shield = true;
     if (wave.boss) {
-      this.showBanner('WARNING: BOSS', 0xff2d6f, `LEVEL ${this.level}`, true);
+      this.showBanner('WARNING: BOSS', 0xff2d6f, bossName(this.level), true);
       this.sfx.gameOver();
     } else if (wave.index === 1) {
       this.showBanner(`LEVEL ${this.level}`, COLORS.player, levelSpec(this.level).name, true);
@@ -1136,7 +1166,7 @@ export class Game {
 
   private spawnEnemy(kind: EnemyKind, x: number, y: number, spawnTime?: number): Enemy | null {
     if (this.enemies.length >= WAVES.maxEnemies) return null;
-    const e = new Enemy(kind, x, y, spawnTime, this.speedScale);
+    const e = new Enemy(kind, FIELD.clampX(x, 40), FIELD.clampY(y, 40), spawnTime, this.speedScale);
     this.enemies.push(e);
     this.enemyLayer.addChild(e.gfx);
     return e;
@@ -1176,10 +1206,16 @@ export class Game {
   }
 
   private spawnBoss(): void {
-    this.boss = new Boss(this.level);
+    this.boss = createBoss(this.level);
     this.sfx.setIntensity(2);
     this.enemyLayer.addChild(this.boss.gfx);
     this.shake(0.4);
+  }
+
+  private bossSound(kind: BossSound): void {
+    if (kind === 'charge') this.sfx.bossCharge();
+    else if (kind === 'laser') this.sfx.bossLaser();
+    else this.sfx.explode(true);
   }
 
   private updateEnemies(dt: number): void {
@@ -1427,12 +1463,12 @@ export class Game {
     }
   }
 
-  private onBossHit(hit: ReturnType<Boss['hitTest']>): void {
+  private onBossHit(hit: BossHit): void {
     const d = hit.destroyed;
     if (!d) return;
     this.addPoints(d.score);
-    this.dropShards(d.x, d.y, d.core ? SHARD.bossCore : SHARD.bossShield);
-    if (!d.core) {
+    this.dropShards(d.x, d.y, d.final ? SHARD.bossFinal : SHARD.bossPart);
+    if (!d.final) {
       this.particles.burst(d.x, d.y, d.color, 50, { speed: 520, life: 0.9 });
       this.grid.impulse(d.x, d.y, 180, 700);
       this.shake(0.3);
@@ -1448,6 +1484,7 @@ export class Game {
     this.sfx.explode(true);
     this.boss?.gfx.destroy({ children: true });
     this.boss = null;
+    FIELD.open();
     this.sfx.setIntensity(1);
     for (const s of this.shots) s.gfx.destroy();
     this.shots = [];
@@ -1525,7 +1562,9 @@ export class Game {
         (e) => e.active && !dead.has(e) && circlesHit(p, pr, e, e.radius * 0.85),
       );
       const hitShot = this.shots.some((s) => circlesHit(p, pr, s, s.radius * 0.8));
-      const hitBoss = this.boss?.parts().some((part) => circlesHit(p, pr, part, part.r)) ?? false;
+      const hitBoss =
+        this.boss?.hazards().some((part) => circlesHit(p, pr, part, part.r)) ||
+        this.boss?.beams.some((b) => b.live && beamHits(b, p, pr));
       if (hitEnemy || hitShot || hitBoss) {
         if (!this.playerHit(dead)) return;
       }
@@ -1582,6 +1621,12 @@ export class Game {
     });
     return true;
   }
+}
+
+/** Does a boss's laser touch a circle? */
+function beamHits(b: Beam, c: Vec, r: number): boolean {
+  const end = { x: b.x + Math.cos(b.angle) * b.length, y: b.y + Math.sin(b.angle) * b.length };
+  return pathHit(b, end, b.width / 2, c, r);
 }
 
 /**

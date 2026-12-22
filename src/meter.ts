@@ -3,7 +3,7 @@ import { COLORS } from './config';
 
 const HEIGHT = 7;
 const GAP = 5;
-const ICON = 8; // boss hexagon radius
+const ICON = 8; // boss icon radius
 const PROGRESS = 0x3fe8ff;
 const BOSS_CORE = 0xff2d6f;
 const BOSS_SHIELD = 0xffb02e;
@@ -16,7 +16,7 @@ export type MeterView =
 
 /**
  * The level progress meter under the HUD: one neon segment per wave that
- * fills as the level's enemies fall, with a boss hexagon at the end. During
+ * fills as the level's enemies fall, with the boss's shape at the end. During
  * the boss fight it turns into the boss's health bar, and it flashes gold
  * once the level is clear.
  */
@@ -26,6 +26,8 @@ export class LevelMeter {
   width = 420;
   /** Smoothed fill, 0 to 1, so kills slide the bar instead of jumping it. */
   shown = 0;
+  /** The level's boss: its icon's sides (0 for a circle) and color. */
+  boss = { sides: 6, color: BOSS_CORE };
   private lastPhase: MeterView['phase'] | '' = '';
 
   reset(): void {
@@ -65,16 +67,31 @@ export class LevelMeter {
       }
       // The boss waits at the end, glowing brighter as the last wave fills.
       const near = this.shown > (n - 1) / n;
-      hexIcon(g, w / 2 + ICON + 8, HEIGHT / 2, BOSS_CORE, near ? 0.6 + 0.4 * pulse : 0.45);
+      this.icon(g, w / 2 + ICON + 8, this.boss.color, near ? 0.6 + 0.4 * pulse : 0.45);
     } else if (view.phase === 'boss') {
       const color = view.exposed ? BOSS_CORE : BOSS_SHIELD;
       g.rect(left, 0, w, HEIGHT).fill({ color: 0xffffff, alpha: 0.12 });
       bar(g, left, w * Math.max(0, this.shown), color);
-      hexIcon(g, left - ICON - 8, HEIGHT / 2, BOSS_CORE, 0.7 + 0.3 * pulse);
+      this.icon(g, left - ICON - 8, this.boss.color, 0.7 + 0.3 * pulse);
     } else {
       bar(g, left, w, COLORS.player, 0.6 + 0.4 * pulse);
-      hexIcon(g, w / 2 + ICON + 8, HEIGHT / 2, COLORS.player, 0.6 + 0.4 * pulse);
+      this.icon(g, w / 2 + ICON + 8, COLORS.player, 0.6 + 0.4 * pulse);
     }
+  }
+
+  private icon(g: Graphics, x: number, color: number, alpha: number): void {
+    const y = HEIGHT / 2;
+    const sides = this.boss.sides || 24;
+    const pts: number[] = [];
+    for (let i = 0; i < sides; i++) {
+      // Point up, so triangles and diamonds sit straight.
+      const a = -Math.PI / 2 + (i / sides) * Math.PI * 2;
+      pts.push(x + Math.cos(a) * ICON, y + Math.sin(a) * ICON);
+    }
+    g.poly(pts, true)
+      .fill({ color, alpha: 0.2 * alpha })
+      .stroke({ width: 2, color, alpha });
+    g.circle(x, y, 2).fill({ color: 0xffffff, alpha });
   }
 }
 
@@ -85,16 +102,4 @@ function bar(g: Graphics, x: number, width: number, color: number, alpha = 1): v
   g.rect(x - 1.5, -1.5, width + 3, HEIGHT + 3).fill({ color, alpha: 0.25 * alpha });
   g.rect(x, 0, width, HEIGHT).fill({ color, alpha });
   g.rect(x, 1, width, 2).fill({ color: 0xffffff, alpha: 0.45 * alpha });
-}
-
-function hexIcon(g: Graphics, x: number, y: number, color: number, alpha: number): void {
-  const pts: number[] = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    pts.push(x + Math.cos(a) * ICON, y + Math.sin(a) * ICON);
-  }
-  g.poly(pts, true)
-    .fill({ color, alpha: 0.2 * alpha })
-    .stroke({ width: 2, color, alpha });
-  g.circle(x, y, 2).fill({ color: 0xffffff, alpha });
 }
