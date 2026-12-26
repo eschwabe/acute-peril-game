@@ -8,7 +8,7 @@ Acute Peril is a twin-stick arena shooter for the browser, built with TypeScript
 
 ## Commands
 
-Requires Node.js 20 or newer; CI uses 24.
+Requires Node.js 22.12 or newer; CI uses 24.
 
 ```sh
 npm ci
