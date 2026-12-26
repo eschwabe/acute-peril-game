@@ -7,6 +7,8 @@ export const COLORS = {
   arena: 0x3050c0,
   arenaEdge: 0x6080ff,
   player: 0xffe14d,
+  // The friend's ship in co-op.
+  friend: 0xe8eeff,
   bullet: 0xfff6b0,
   drifter: 0xff3fd2,
   seeker: 0x3fe8ff,

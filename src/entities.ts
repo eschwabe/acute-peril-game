@@ -6,18 +6,22 @@ import type { Vec } from './math';
 const SHAPE_STROKE = 3;
 
 /** The ship's outline, shared by the ship and the echoes a dash leaves. */
-const SHIP = new GraphicsContext()
-  .poly(
-    [
-      PLAYER.radius * 1.4, 0,
-      -PLAYER.radius, PLAYER.radius * 0.8,
-      -PLAYER.radius * 0.55, 0,
-      -PLAYER.radius, -PLAYER.radius * 0.8,
-    ],
-    true,
-  )
-  .fill({ color: COLORS.player, alpha: 0.15 })
-  .stroke({ width: SHAPE_STROKE, color: COLORS.player, join: 'round' });
+const SHIP = shipShape(COLORS.player);
+
+function shipShape(color: number): GraphicsContext {
+  return new GraphicsContext()
+    .poly(
+      [
+        PLAYER.radius * 1.4, 0,
+        -PLAYER.radius, PLAYER.radius * 0.8,
+        -PLAYER.radius * 0.55, 0,
+        -PLAYER.radius, -PLAYER.radius * 0.8,
+      ],
+      true,
+    )
+    .fill({ color, alpha: 0.15 })
+    .stroke({ width: SHAPE_STROKE, color, join: 'round' });
+}
 
 /** Radius of the arc around the ship that shows the dash recharging. */
 const RECHARGE_RADIUS = PLAYER.radius * 1.7;
@@ -45,11 +49,12 @@ export class Player {
   private dashX = 1;
   private dashY = 0;
   readonly gfx = new Container();
-  private readonly ship = new Graphics(SHIP);
+  private readonly ship: Graphics;
   private readonly recharge = new Graphics();
   private readonly shieldGfx = new Graphics();
 
-  constructor() {
+  constructor(color: number = COLORS.player) {
+    this.ship = new Graphics(color === COLORS.player ? SHIP : shipShape(color));
     const r = PLAYER.radius;
     this.shieldGfx
       .circle(0, 0, r * 2)

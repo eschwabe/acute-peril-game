@@ -5,6 +5,8 @@ const CI = !!process.env.CI;
 // `npm run test:e2e` builds the game twice into `dist-e2e`: `release` is what
 // players get, and `test` is the same game plus the `window.__peril` helpers.
 const PORT = 4173;
+// The room service, serving the `test` build too.
+const ONLINE_PORT = 8787;
 
 // CI machines have no GPU, so a small window keeps the frame rate usable.
 const desktop = { viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 };
@@ -42,9 +44,17 @@ export default defineConfig({
       use: { ...devices['iPhone 15'], deviceScaleFactor: 1 },
     },
   ],
-  webServer: {
-    command: `npx vite preview --outDir dist-e2e --port ${PORT} --strictPort`,
-    port: PORT,
-    reuseExistingServer: !CI,
-  },
+  webServer: [
+    {
+      command: `npx vite preview --outDir dist-e2e --port ${PORT} --strictPort`,
+      port: PORT,
+      reuseExistingServer: !CI,
+    },
+    {
+      command: `npx wrangler dev --assets dist-e2e/test --port ${ONLINE_PORT}`,
+      port: ONLINE_PORT,
+      env: { WRANGLER_SEND_METRICS: 'false' },
+      reuseExistingServer: !CI,
+    },
+  ],
 });
