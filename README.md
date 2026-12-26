@@ -107,10 +107,17 @@ The host's browser runs the game. A small Cloudflare Worker (`server/`) gives
 each room a Durable Object that passes messages between the two players. The
 same Worker serves a copy of the game.
 
+To play between devices on the same Wi-Fi, with no Cloudflare account, run:
+
 ```sh
-npm run dev:online   # the game and the rooms, at http://localhost:8787/?together
-npm run deploy       # build and publish both to your Cloudflare account
+npm run dev:online
 ```
+
+It needs Node.js 22 or newer and prints an address to open on each device. On a
+Mac, allow incoming connections if the firewall asks.
+
+To publish the game and the rooms to your Cloudflare account, run
+`npm run deploy`.
 
 To deploy on every push instead, connect the repository to a Worker named
 `acute-peril` in the Cloudflare dashboard, with the build command

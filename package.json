@@ -12,7 +12,7 @@
     "test": "vitest run",
     "test:e2e": "vite build --outDir dist-e2e/release && VITE_TEST_TOOLS=1 vite build --outDir dist-e2e/test && playwright test",
     "typecheck:server": "tsc -p server/tsconfig.json",
-    "dev:online": "npm run build && wrangler dev",
+    "dev:online": "npm run build && node scripts/online.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

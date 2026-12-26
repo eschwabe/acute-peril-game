@@ -98,17 +98,30 @@ export class Lobby {
   }
 
   private async copy(share: HTMLButtonElement, href: string): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(href);
-      share.textContent = 'Copied';
-    } catch {
-      share.textContent = 'Copy failed, use the code';
-    }
+    share.textContent = (await copyText(href)) ? 'Copied' : 'Copy failed, use the code';
   }
 
   private show(...content: HTMLElement[]): void {
     this.root.replaceChildren(...content);
     this.root.hidden = false;
+  }
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // Browsers only offer the clipboard on https pages, which a game served
+    // from a computer on the same Wi-Fi isn't. The old way still works there.
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.cssText = 'position:fixed;opacity:0;-webkit-user-select:text;user-select:text';
+    document.body.append(area);
+    area.select();
+    const copied = document.execCommand('copy');
+    area.remove();
+    return copied;
   }
 }
 
