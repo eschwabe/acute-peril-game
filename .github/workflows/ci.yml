@@ -27,6 +27,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm run typecheck:tests
+      - run: npm run typecheck:server
       - run: npm test
 
   e2e:
