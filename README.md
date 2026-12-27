@@ -96,6 +96,37 @@ Notes:
   `?level=N&wave=5` to go straight to that level's boss. The older
   `?wave=N` still works (it counts waves and boss fights across levels).
 
+## Co-op rooms (in progress)
+
+Two-player co-op is being built. So far there is a connection test: open the
+game with `?together`, start a room, and a friend who joins by code flies with
+you in an empty arena. The line at the top shows the round trip between the two
+browsers.
+
+The host's browser runs the game. A small Cloudflare Worker (`server/`) gives
+each room a Durable Object that passes messages between the two players. The
+same Worker serves a copy of the game.
+
+To play between devices on the same Wi-Fi, with no Cloudflare account, run:
+
+```sh
+npm run dev:online
+```
+
+It needs Node.js 22 or newer and prints an address to open on each device. On a
+Mac, allow incoming connections if the firewall asks.
+
+To publish the game and the rooms to your Cloudflare account, run
+`npm run deploy`.
+
+To deploy on every push instead, connect the repository to a Worker named
+`acute-peril` in the Cloudflare dashboard, with the build command
+`npm run build` and the deploy command `npx wrangler deploy`.
+
+If the game is hosted somewhere else, build it with
+`VITE_ROOM_SERVER=https://<your worker>` and add that site to
+`ALLOWED_ORIGINS` in `wrangler.jsonc`.
+
 ## Tests
 
 ```sh

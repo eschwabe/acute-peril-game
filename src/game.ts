@@ -3,6 +3,7 @@ import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { bossName, bossSpec, createBoss, type Beam, type Boss, type BossHit, type BossSound } from './bosses';
 import { ARENA, BOMB, BULLET, COLORS, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WALLS, WAVES, WELL } from './config';
+import { readSteering, screenToArena } from './controls';
 import { Enemy, type EnemyKind } from './enemies';
 import { Bullet, Echo, EnemyShot, Player, Wingman } from './entities';
 import { FIELD } from './field';
@@ -862,37 +863,9 @@ export class Game {
     const input = this.input;
 
     const touch = this.touch;
-    // Movement in screen directions: keys plus the touch stick.
-    let sx =
-      (input.down('KeyD') || input.down('ArrowRight') ? 1 : 0) -
-      (input.down('KeyA') || input.down('ArrowLeft') ? 1 : 0);
-    let sy =
-      (input.down('KeyS') || input.down('ArrowDown') ? 1 : 0) -
-      (input.down('KeyW') || input.down('ArrowUp') ? 1 : 0);
-    sx += touch.moveX;
-    sy += touch.moveY;
-    const move = this.screenToArena(sx, sy);
     const p = this.player;
-    let aim: Vec;
-    if (!touch.active) {
-      aim = this.world.toLocal({ x: input.mouseX, y: input.mouseY });
-    } else {
-      // Aim stick first; otherwise face the way the move stick points;
-      // otherwise keep the current heading.
-      let dir = { x: Math.cos(p.angle), y: Math.sin(p.angle) };
-      if (touch.aiming) dir = this.screenToArena(touch.aimX, touch.aimY);
-      else if (touch.moveX || touch.moveY) dir = move;
-      // Far away, so moving this frame (a dash above all) can't skew the angle.
-      aim = { x: p.x + dir.x * 1e5, y: p.y + dir.y * 1e5 };
-    }
-    if (
-      input.justPressed('ShiftLeft') ||
-      input.justPressed('ShiftRight') ||
-      input.justPressed('KeyE') ||
-      touch.justPressed('dash')
-    ) {
-      this.dashBuffer = DASH.buffer;
-    }
+    const { move, aim, dash } = readSteering(input, touch, this.world, this.rotated, p);
+    if (dash) this.dashBuffer = DASH.buffer;
     if (this.dashBuffer > 0 && p.dash(move.x, move.y)) {
       this.dashBuffer = 0;
       this.startDash();
@@ -965,12 +938,6 @@ export class Game {
     this.handleCollisions();
     if (this.state === 'playing') this.meter.update(dt, this.meterView(), this.time);
     this.updateHud();
-  }
-
-  /** Turn a direction on screen into a direction in the (maybe rotated) arena. */
-  private screenToArena(x: number, y: number): Vec {
-    // The arena is turned 90 degrees clockwise in portrait, so undo that.
-    return this.rotated ? { x: y, y: -x } : { x, y };
   }
 
   /** Show the touch buttons that make sense for the current screen. */
@@ -1464,7 +1431,7 @@ export class Game {
     t.visible = this.multPopupTimer > 0;
     if (!t.visible) return;
     const scale = Math.max(1, 0.7 / this.world.scale.x);
-    const up = this.screenToArena(0, -1);
+    const up = screenToArena(0, -1, this.rotated);
     const rise = (34 + (0.9 - this.multPopupTimer) * 30) * scale;
     // Near the top edge it would leave the arena, so show it below the ship.
     const p = this.player;

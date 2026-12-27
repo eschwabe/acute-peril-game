@@ -130,6 +130,21 @@ ends with a playable build.
 - Walls that close in for a while, from level 3, using the same moving walls
   as the Apex boss.
 
+## Two-player co-op (in progress)
+
+One player's browser runs the game, and a free Cloudflare room passes messages
+to the other. Each step is its own pull request.
+
+1. **Room and connection test** (in review): join by code, two ships in an
+   empty arena, and a lag readout. Used to measure lag and hosting usage.
+2. **Two ships in one game**: each with its own dash, bombs, power-ups and
+   upgrades.
+3. **Playable co-op**: enemies, shots, bosses, hazards and score sent from the
+   host to the guest, with a lobby on the title screen.
+4. **Rough edges**: dropped connections, players leaving, phones locking, and
+   reaching the free hosting limit.
+5. **Direct connections** between the browsers, if lag or usage calls for it.
+
 ## Future features
 
 Ideas for after the four planned steps:
