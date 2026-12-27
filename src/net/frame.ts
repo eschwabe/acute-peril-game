@@ -2,20 +2,9 @@
 // sender's ship, a JSON part, and on the host's side every moving thing.
 
 import { ARENA } from '../game/config';
+import type { ShipState } from '../game/entities';
 import { clamp } from '../game/math';
 import { mix, mixAngle, wrapAngle, type Moment } from './playback';
-
-export interface ShipState {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-  angle: number;
-  dashing: boolean;
-  firing: boolean;
-  /** Blinking, because nothing can hurt it for now. */
-  safe: boolean;
-}
 
 /** Something the host moves and the guest only draws. */
 export interface Sprite {

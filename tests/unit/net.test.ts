@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  decodeFrame,
-  encodeFrame,
-  shipAt,
-  spritesAt,
-  type ShipState,
-  type Sprite,
-} from '../../src/net/frame';
+import type { ShipState } from '../../src/game/entities';
+import { decodeFrame, encodeFrame, shipAt, spritesAt, type Sprite } from '../../src/net/frame';
 import type { Link } from '../../src/net/link';
 import { Peer } from '../../src/net/peer';
 import { Playback } from '../../src/net/playback';

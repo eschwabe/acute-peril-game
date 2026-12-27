@@ -27,22 +27,27 @@ npm run test:e2e -- --project=chromium         # or webkit, iphone
 
 ## Layout
 
-- `src/game.ts`: the main loop and game state; it ties the other modules together.
-- `src/pilot.ts`: one player's ship, bombs, power-ups and upgrades. The game holds a crew of them; score and lives are shared.
-- `src/config.ts`: tuning values. Distances are in arena units, times in seconds.
-- `src/waves.ts`, `src/enemies.ts`, `src/bosses/`: what each level contains. `bosses/index.ts` lists one boss per level.
-- `src/hazards.ts`, `src/field.ts`: gravity wells and closing walls.
-- `src/upgrades.ts`, `src/shards.ts`, `src/powerups.ts`, `src/scores.ts`: progression and scoring.
-- `src/input.ts`, `src/touch.ts`, `src/viewport.ts`: keyboard, mouse and touch input, and phone page setup.
-- `src/coop.ts`, `src/net/`, `src/lobby.ts`, `server/`: what co-op players send each other, the connection, the lobby and the rooms.
-- `src/sprites.ts`, `src/mirror.ts`: how the host lists what is in the arena, and the guest's copy of it.
+`src/app.ts` ties everything together: the screens, the main loop, and passing the game's sounds and effects to the view.
+
+- `src/game/`: the rules. They don't know about the screen, input or network, and the linter enforces that.
+  - `run.ts` puts a run together from `arena.ts` (what is in the arena), `flight.ts` (ships, dashes and guns), `combat.ts` (hits, scoring and lives) and `director.ts` (waves, hazards, bosses and levels).
+  - `config.ts`: tuning values. Distances are in arena units, times in seconds.
+  - `pilot.ts`: one player's ship, bombs, power-ups and upgrades. The game holds a crew of them; score and lives (`score.ts`) are shared.
+  - `waves.ts`, `enemies.ts`, `bosses/`: what each level contains. `bosses/index.ts` lists one boss per level.
+  - `hazards.ts`, `field.ts`: gravity wells and closing walls.
+  - `upgrades.ts`, `shards.ts`, `powerups.ts`, `scores.ts`: progression, and the saved high score.
+- `src/view/`: the HUD, menus, upgrade picker, effects and sound. `layout.ts` works out where everything goes on a screen.
+- `src/input/`: keyboard, mouse and touch input, and phone page setup.
+- `src/net/`: co-op. `session.ts` handles the lobby and connection, `host.ts` and `guest.ts` each side of the game, and `coop.ts` lists what they send each other. `sprites.ts` is how the host lists what is in the arena, and `mirror.ts` the guest's copy of it.
+- `server/`: the Cloudflare Worker with the co-op rooms.
+- `src/test-tools.ts`: the `window.__peril` helpers.
 - `tests/unit/`: game rules. `tests/e2e/`: the built game in real browsers.
 - `docs/DESIGN.md`: controls, enemies, scoring and style. Update it when behavior changes.
 
 ## Conventions
 
-- Put balance numbers in `src/config.ts`.
-- In co-op only the host runs the game. Anything it shows or plays for both players goes through `show()` in `src/game.ts`, and a new kind of enemy, pickup or boss part needs an entry in `src/sprites.ts` (enemies and boss shapes are listed there automatically).
+- Put balance numbers in `src/game/config.ts`.
+- In co-op only the host runs the game. Rules show effects and play sounds only through the `Cues` in `src/game/effects.ts`: `show()` is for both players, `play()` for this one only and `send()` for the guest only. A new kind of enemy, pickup or boss part needs an entry in `src/net/sprites.ts` (enemies and boss shapes are listed there automatically).
 - Unit tests run in Node without a browser, so keep game rules in modules that don't need a DOM or a canvas to load.
 - Vite's `base` is `./` so the build works from any folder. Don't add absolute asset paths.
 

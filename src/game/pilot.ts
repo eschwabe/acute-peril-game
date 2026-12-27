@@ -1,6 +1,18 @@
 import { BOMB, COLORS } from './config';
 import { Player, type Wingman } from './entities';
+import type { Vec } from './math';
 import { Upgrades } from './upgrades';
+
+/** What the player wants the ship to do this frame, in arena directions. */
+export interface Steering {
+  move: Vec;
+  /** The point to aim at. */
+  aim: Vec;
+  dash: boolean;
+  /** Held down. */
+  fire: boolean;
+  bomb: boolean;
+}
 
 /**
  * One player's ship and everything that is theirs alone. The score, its
@@ -24,7 +36,11 @@ export class Pilot {
   readonly dashHits = new Set<object>();
   trailTimer = 0;
 
-  constructor(readonly color: number = COLORS.player) {
+  /** `remote` is for a ship flown in the friend's browser, which also says what it hits. */
+  constructor(
+    readonly color: number = COLORS.player,
+    readonly remote = false,
+  ) {
     this.ship = new Player(color);
     this.ship.gfx.visible = false;
   }

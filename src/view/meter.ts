@@ -1,5 +1,6 @@
 import { Graphics } from 'pixi.js';
 import { COLORS } from '../game/config';
+import type { MeterView } from '../game/director';
 
 const HEIGHT = 7;
 const GAP = 5;
@@ -7,12 +8,6 @@ const ICON = 8; // boss icon radius
 const PROGRESS = 0x3fe8ff;
 const BOSS_CORE = 0xff2d6f;
 const BOSS_SHIELD = 0xffb02e;
-
-/** What the meter shows this frame. */
-export type MeterView =
-  | { phase: 'waves'; waves: number; progress: number }
-  | { phase: 'boss'; health: number; exposed: boolean }
-  | { phase: 'clear' };
 
 /**
  * The level progress meter under the HUD: one neon segment per wave that

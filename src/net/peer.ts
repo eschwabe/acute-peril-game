@@ -1,4 +1,5 @@
-import { decodeFrame, encodeFrame, shipAt, type Frame, type ShipState, type Sprite } from './frame';
+import { decodeFrame, encodeFrame, shipAt, type Frame, type Sprite } from './frame';
+import type { ShipState } from '../game/entities';
 import type { Link } from './link';
 import { Playback, type Moment } from './playback';
 import { SEND_RATE } from './protocol';
