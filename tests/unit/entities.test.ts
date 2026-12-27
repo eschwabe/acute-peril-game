@@ -65,7 +65,7 @@ describe('Enemy', () => {
 
   it.each(kinds)('%s stays inside the arena', (kind) => {
     const e = new Enemy(kind, 60, 60, 0, 1.4);
-    const ctx = { player: { x: 20, y: 20 }, bullets: [], time: 0 };
+    const ctx = { players: [{ x: 20, y: 20 }], bullets: [], time: 0 };
     for (let i = 0; i < 1200; i++) {
       ctx.time += 1 / 60;
       e.update(1 / 60, ctx);
@@ -85,7 +85,7 @@ describe('Enemy', () => {
   it('is harmless until it has faded in', () => {
     const e = new Enemy('drifter', 100, 100, 0.5);
     expect(e.active).toBe(false);
-    e.update(0.6, { player: { x: 0, y: 0 }, bullets: [], time: 0 });
+    e.update(0.6, { players: [{ x: 0, y: 0 }], bullets: [], time: 0 });
     expect(e.active).toBe(true);
   });
 });

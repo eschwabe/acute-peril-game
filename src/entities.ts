@@ -5,10 +5,16 @@ import type { Vec } from './math';
 
 const SHAPE_STROKE = 3;
 
-/** The ship's outline, shared by the ship and the echoes a dash leaves. */
-const SHIP = shipShape(COLORS.player);
+const shipShapes = new Map<number, GraphicsContext>();
 
+/** A ship's outline, shared by the ship, its wingmen and the echoes a dash leaves. */
 function shipShape(color: number): GraphicsContext {
+  let shape = shipShapes.get(color);
+  if (!shape) shipShapes.set(color, (shape = drawShip(color)));
+  return shape;
+}
+
+function drawShip(color: number): GraphicsContext {
   return new GraphicsContext()
     .poly(
       [
@@ -53,8 +59,8 @@ export class Player {
   private readonly recharge = new Graphics();
   private readonly shieldGfx = new Graphics();
 
-  constructor(color: number = COLORS.player) {
-    this.ship = new Graphics(color === COLORS.player ? SHIP : shipShape(color));
+  constructor(readonly color: number = COLORS.player) {
+    this.ship = new Graphics(shipShape(color));
     const r = PLAYER.radius;
     this.shieldGfx
       .circle(0, 0, r * 2)
@@ -167,9 +173,10 @@ export class Player {
 /** A fading copy of the ship, left along a dash. */
 export class Echo {
   private life = 0.3;
-  readonly gfx = new Graphics(SHIP);
+  readonly gfx: Graphics;
 
-  constructor(x: number, y: number, angle: number) {
+  constructor(x: number, y: number, angle: number, color: number = COLORS.player) {
+    this.gfx = new Graphics(shipShape(color));
     this.gfx.position.set(x, y);
     this.gfx.rotation = angle;
   }
@@ -186,7 +193,7 @@ export class Echo {
 export class Wingman {
   x: number;
   y: number;
-  readonly gfx = new Graphics(SHIP);
+  readonly gfx: Graphics;
 
   /** `side` is 1 or -1: which side of the ship it flies on. */
   constructor(
@@ -195,6 +202,7 @@ export class Wingman {
   ) {
     this.x = player.x;
     this.y = player.y;
+    this.gfx = new Graphics(shipShape(player.color));
     this.gfx.scale.set(0.6);
   }
 

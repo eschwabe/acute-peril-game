@@ -2,22 +2,23 @@ import { Application, BlurFilter, Container, Graphics, Rectangle, Text, TextStyl
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { bossName, bossSpec, createBoss, type Beam, type Boss, type BossHit, type BossSound } from './bosses';
-import { ARENA, BOMB, BULLET, COLORS, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WALLS, WAVES, WELL } from './config';
-import { readSteering, screenToArena } from './controls';
+import { ARENA, BOMB, BULLET, COLORS, CREW, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WALLS, WAVES, WELL } from './config';
+import { readSteering, screenToArena, type Steering } from './controls';
 import { Enemy, type EnemyKind } from './enemies';
-import { Bullet, Echo, EnemyShot, Player, Wingman } from './entities';
+import { Bullet, Echo, EnemyShot, Wingman, type Player } from './entities';
 import { FIELD } from './field';
 import { WarpGrid } from './grid';
 import { GravityWell, wellSpot } from './hazards';
 import { Input } from './input';
-import { circlesHit, clamp, dist2, pathHit, rand, type Vec } from './math';
+import { chase, circlesHit, clamp, dist2, pathHit, rand, type Vec } from './math';
 import { LevelMeter, type MeterView } from './meter';
 import { Particles } from './particles';
 import { UpgradePicker } from './picker';
+import { Pilot } from './pilot';
 import { addScore, formatScores, loadScores } from './scores';
 import { Multiplier, Shard } from './shards';
 import { TouchControls } from './touch';
-import { Upgrades, type UpgradeId } from './upgrades';
+import { type UpgradeId } from './upgrades';
 import { safeArea, type Insets } from './viewport';
 import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
 import {
@@ -74,14 +75,22 @@ export class Game {
 
   private readonly picker = new UpgradePicker();
 
-  private player = new Player();
+  /** Everyone flying in this run. This browser's player comes first. */
+  private readonly crew = [new Pilot()];
+  /** What the second ship, if there is one, was last told to do. */
+  private friendSteering: Steering = {
+    move: { x: 0, y: 0 },
+    aim: { x: ARENA.width, y: ARENA.height / 2 },
+    dash: false,
+    fire: false,
+    bomb: false,
+  };
   private bullets: Bullet[] = [];
   private shots: EnemyShot[] = [];
   private enemies: Enemy[] = [];
   private pickups: PowerUp[] = [];
   private shards: Shard[] = [];
   private echoes: Echo[] = [];
-  private wingmen: Wingman[] = [];
   private wells: GravityWell[] = [];
   /** Counts down to the wave's next gravity well. */
   private wellTimer = 0;
@@ -91,6 +100,7 @@ export class Game {
   /** Hazards already named in a banner this run. */
   private readonly introduced = new Set<string>();
   private boss: Boss | null = null;
+  private bossTarget: Player | null = null;
 
   private state: State = 'title';
   private score = 0;
@@ -98,22 +108,11 @@ export class Game {
   private multPop = 0;
   private multPopupTimer = 0;
   private lives = PLAYER.lives;
-  private bombs = BOMB.start;
-  private readonly upgrades = new Upgrades();
-  /** Shots fired this run; wingmen join in on some of them. */
-  private shotCount = 0;
-  private powers = { spread: 0, rapid: 0 };
   private time = 0;
-  private fireCooldown = 0;
-  /** Time left for an early dash press to still count. */
-  private dashBuffer = 0;
-  /** Boss parts the current dash has already hit. */
-  private readonly dashHits = new Set<object>();
   private overTimer = 0;
   private trauma = 0;
   private worldX = 0;
   private worldY = 0;
-  private trailTimer = 0;
   private bannerTimer = 0;
   private bannerMajor = false;
   private flashAlpha = 0;
@@ -161,7 +160,7 @@ export class Game {
       this.pickupLayer,
       this.enemyLayer,
       this.bulletLayer,
-      this.player.gfx,
+      this.me.ship.gfx,
     );
     // Particles don't count toward a container's bounds, so without this the
     // filter would cut sparks off just past the outermost ship or bullet.
@@ -186,7 +185,6 @@ export class Game {
     this.multPopup.anchor.set(0.5);
     this.multPopup.visible = false;
     this.world.addChild(this.grid.gfx, glowLayer, this.multPopup);
-    this.player.gfx.visible = false;
 
     const hudStyle = new TextStyle({ fontFamily: FONT, fontSize: 22, fill: COLORS.text });
     this.scoreText = new Text({ text: '', style: hudStyle });
@@ -299,7 +297,7 @@ export class Game {
       (window as unknown as Record<string, unknown>).__peril = {
         killAll: () => this.clearEnemies(),
         spawn: (kind: EnemyKind, x: number, y: number) => !!this.spawnEnemy(kind, x, y, 0),
-        givePower: (kind: PowerKind) => this.collect(kind),
+        givePower: (kind: PowerKind) => this.collect(this.me, kind),
         /** Open the upgrade screen now, starting a run if there isn't one. */
         pick: () => {
           if (this.state === 'title' || this.state === 'over') this.start();
@@ -323,18 +321,27 @@ export class Game {
         goTo: (level: number, wave = LEVELS.waves + 1) => {
           this.picker.close();
           this.start();
-          for (let i = 1; i < level; i++) this.applyUpgrade(this.upgrades.offer()[0]);
+          for (let i = 1; i < level; i++) this.applyUpgrade(this.me, this.me.upgrades.offer()[0]);
           this.level = level;
           this.breakTimer = 0;
           this.nextIndex = wave;
           this.startWave();
         },
-        upgrade: (id: UpgradeId) => this.applyUpgrade(id),
+        upgrade: (id: UpgradeId) => this.applyUpgrade(this.me, id),
         hurtBoss: (damage: number) => {
           if (!this.boss) return false;
           for (const hit of this.boss.bomb(damage)) this.onBossHit(hit);
           return true;
         },
+        /** Start a run with a second ship, which `steer` flies. */
+        startWithFriend: () => {
+          this.addFriend();
+          this.start();
+        },
+        steer: (s: Partial<Steering>) => {
+          this.friendSteering = { ...this.friendSteering, ...s };
+        },
+        upgradeFriend: (id: UpgradeId) => this.applyUpgrade(this.crew[1], id),
         /** Run the game by hand, `frames` ticks at a time, with its clock stopped. */
         step: (frames: number, dt = 1 / 60) => {
           this.app.ticker.stop();
@@ -368,14 +375,23 @@ export class Game {
           multiplier: this.multiplier.value,
           multiplierProgress: this.multiplier.progress,
           shards: this.shards.map((s) => ({ x: s.x, y: s.y })),
-          player: { x: this.player.x, y: this.player.y },
-          dashCharge: this.player.dashCharge,
+          player: { x: this.me.ship.x, y: this.me.ship.y },
+          crew: this.crew.map(({ ship, bombs, powers, upgrades, wingmen }) => ({
+            x: ship.x,
+            y: ship.y,
+            shield: ship.shield,
+            bombs,
+            powers: { ...powers },
+            upgrades: upgrades.summary(),
+            wingmen: wingmen.length,
+          })),
+          dashCharge: this.me.ship.dashCharge,
           lives: this.lives,
-          bombs: this.bombs,
-          shield: this.player.shield,
-          upgrades: this.upgrades.summary(),
+          bombs: this.me.bombs,
+          shield: this.me.ship.shield,
+          upgrades: this.me.upgrades.summary(),
           bullets: this.bullets.length,
-          wingmen: this.wingmen.length,
+          wingmen: this.me.wingmen.length,
           wells: this.wells.map((w) => ({ x: w.x, y: w.y, active: w.active })),
         }),
       };
@@ -571,7 +587,7 @@ export class Game {
       this.grid.impulse(rand(100, ARENA.width - 100), rand(100, ARENA.height - 100), 160, 500);
     }
     const ctx = {
-      player: { x: ARENA.width / 2, y: ARENA.height / 2 },
+      players: [{ x: ARENA.width / 2, y: ARENA.height / 2 }],
       bullets: [],
       time: this.time,
     };
@@ -609,15 +625,16 @@ export class Game {
     this.multText.scale.set(this.hudScale * (1 + 0.5 * this.multPop));
     this.multFill.scale.x = mult.progress;
     const lives = this.lives > 5 ? `▲×${this.lives}` : '▲'.repeat(Math.max(0, this.lives));
-    const bombs = this.bombs > 3 ? `✦×${this.bombs}` : '✦'.repeat(this.bombs);
+    const me = this.me;
+    const bombs = me.bombs > 3 ? `✦×${me.bombs}` : '✦'.repeat(me.bombs);
     this.livesText.text = bombs ? `${bombs}   ${lives}` : lives;
     this.waveText.text = this.levelLabel();
     const labelW = this.waveText.width / this.waveText.scale.x;
     this.waveText.scale.set(Math.min(this.hudScale, this.labelRoom / Math.max(1, labelW)));
     const parts: string[] = [];
-    if (this.powers.spread > 0) parts.push(`SPREAD ${Math.ceil(this.powers.spread)}`);
-    if (this.powers.rapid > 0) parts.push(`RAPID ${Math.ceil(this.powers.rapid)}`);
-    if (this.player.shield) parts.push('SHIELD');
+    if (me.powers.spread > 0) parts.push(`SPREAD ${Math.ceil(me.powers.spread)}`);
+    if (me.powers.rapid > 0) parts.push(`RAPID ${Math.ceil(me.powers.rapid)}`);
+    if (me.ship.shield) parts.push('SHIELD');
     this.powerText.text = parts.join('  ');
     this.layoutScoreRow();
   }
@@ -660,7 +677,10 @@ export class Game {
     for (const p of this.pickups) p.gfx.destroy();
     for (const s of this.shards) s.gfx.destroy();
     for (const e of this.echoes) e.gfx.destroy();
-    for (const w of this.wingmen) w.gfx.destroy();
+    for (const p of this.crew) {
+      for (const w of p.wingmen) w.gfx.destroy();
+      p.wingmen = [];
+    }
     for (const w of this.wells) w.gfx.destroy({ children: true });
     this.boss?.gfx.destroy({ children: true });
     this.enemies = [];
@@ -669,29 +689,28 @@ export class Game {
     this.pickups = [];
     this.shards = [];
     this.echoes = [];
-    this.wingmen = [];
     this.wells = [];
     this.multPopupTimer = 0;
     this.multPopup.visible = false;
     this.boss = null;
+    this.bossTarget = null;
     FIELD.reset();
     this.wallsIn = false;
   }
 
   private start(): void {
     this.clearEntities();
-    this.upgrades.reset();
-    this.syncUpgrades();
+    this.crew.forEach((p, i) => {
+      p.reset();
+      // Side by side in the middle.
+      p.ship.x += (i - (this.crew.length - 1) / 2) * CREW.startGap;
+      this.syncUpgrades(p);
+    });
     this.introduced.clear();
-    this.shotCount = 0;
     this.score = 0;
     this.multiplier.reset();
     this.multPop = 0;
     this.lives = PLAYER.lives;
-    this.bombs = BOMB.start;
-    this.powers = { spread: 0, rapid: 0 };
-    this.fireCooldown = 0;
-    this.dashBuffer = 0;
     this.wave = null;
     this.waveDone = false;
     this.clearTimer = 0;
@@ -703,8 +722,6 @@ export class Game {
     this.speedScale = levelSpec(this.level).speed;
     this.particles.clear();
     this.trauma = 0;
-    this.player.reset();
-    this.player.gfx.visible = true;
     this.sfx.start();
     this.sfx.setIntensity(1);
     this.overlay.visible = false;
@@ -731,7 +748,7 @@ export class Game {
 
   /** The run's upgrades for the pause screen, two to a line. */
   private upgradeLines(): string {
-    const names = this.upgrades.summary();
+    const names = this.me.upgrades.summary();
     if (!names.length) return '';
     let text = '\n\nUPGRADES';
     names.forEach((name, i) => (text += (i % 2 ? '  ·  ' : '\n') + name));
@@ -746,8 +763,7 @@ export class Game {
   private gameOver(): void {
     this.state = 'over';
     this.overTimer = 0;
-    this.player.gfx.visible = false;
-    for (const w of this.wingmen) w.gfx.visible = false;
+    for (const p of this.crew) p.hide();
     this.hideBanner();
     this.sfx.gameOver();
     this.sfx.setIntensity(0);
@@ -790,7 +806,7 @@ export class Game {
       case 'paused':
         if (input.justPressed('KeyQ') || touch.justPressed('quit')) {
           this.clearEntities();
-          this.player.gfx.visible = false;
+          for (const p of this.crew) p.hide();
           this.wave = null;
           this.updateHud();
           this.showTitle();
@@ -853,43 +869,17 @@ export class Game {
     this.flash.alpha = this.flashAlpha;
     this.grid.draw(this.time);
     this.applyShake();
-    this.player.sync(this.time);
+    for (const p of this.crew) p.ship.sync(this.time);
     this.syncTouch();
     input.endFrame();
     touch.endFrame();
   }
 
   private updatePlaying(dt: number): void {
-    const input = this.input;
-
-    const touch = this.touch;
-    const p = this.player;
-    const { move, aim, dash } = readSteering(input, touch, this.world, this.rotated, p);
-    if (dash) this.dashBuffer = DASH.buffer;
-    if (this.dashBuffer > 0 && p.dash(move.x, move.y)) {
-      this.dashBuffer = 0;
-      this.startDash();
-    }
-    this.dashBuffer = Math.max(0, this.dashBuffer - dt);
+    const orders = this.crew.map((p) => ({ p, steering: this.steer(p) }));
+    for (const { p, steering } of orders) this.tryDash(p, steering, dt);
     this.updateWells(dt);
-    const charging = p.dashCharge < 1;
-    p.update(dt, move.x, move.y, aim);
-    if (charging && p.dashCharge >= 1) this.sfx.dashReady();
-    if (p.dashed) this.dashTrail();
-    else this.shipTrail(dt);
-    for (const w of this.wingmen) w.update(dt, p);
-
-    this.powers.spread = Math.max(0, this.powers.spread - dt);
-    this.powers.rapid = Math.max(0, this.powers.rapid - dt);
-
-    this.fireCooldown -= dt;
-    if ((input.mouseDown || touch.firing) && this.fireCooldown <= 0 && !p.dashing) {
-      this.fireCooldown = this.powers.rapid > 0 ? POWERUP.rapidInterval : BULLET.fireInterval;
-      this.fire();
-    }
-    const bombPressed =
-      input.justPressed('Space') || input.rightClicked || touch.justPressed('bomb');
-    if (bombPressed && this.bombs > 0) this.bomb();
+    for (const { p, steering } of orders) this.fly(p, steering, dt);
 
     this.bullets = this.bullets.filter((b) => {
       const alive = b.update(dt);
@@ -918,7 +908,8 @@ export class Game {
     });
 
     this.shards = this.shards.filter((s) => {
-      if (s.update(dt, this.time, this.player, this.upgrades.magnetRadius)) return true;
+      const { ship, upgrades } = this.catcher(s);
+      if (s.update(dt, this.time, ship, upgrades.magnetRadius)) return true;
       s.gfx.destroy();
       return false;
     });
@@ -927,7 +918,8 @@ export class Game {
     this.updateWaves(dt);
     this.updateHazards(dt);
     this.updateEnemies(dt);
-    this.boss?.update(dt, this.player, {
+    if (this.boss) this.bossTarget = chase(this.boss, this.ships, this.bossTarget);
+    this.boss?.update(dt, this.bossTarget ?? this.me.ship, {
       shoot: (x, y, vx, vy) => this.addShot(x, y, vx, vy),
       summon: (x, y, kind) => this.spawnEnemy(kind ?? this.summonKind(), x, y),
       sparks: (x, y, color, count) =>
@@ -940,6 +932,70 @@ export class Game {
     this.updateHud();
   }
 
+  /** This browser's player. */
+  private get me(): Pilot {
+    return this.crew[0];
+  }
+
+  private get ships(): Player[] {
+    return this.crew.map((p) => p.ship);
+  }
+
+  /** What a pilot is doing this frame. */
+  private steer(p: Pilot): Steering {
+    if (p === this.me) {
+      return readSteering(this.input, this.touch, this.world, this.rotated, p.ship);
+    }
+    const s = this.friendSteering;
+    // A press counts once, however long until the next word from the friend.
+    this.friendSteering = { ...s, dash: false, bomb: false };
+    return s;
+  }
+
+  private tryDash(p: Pilot, { move, dash }: Steering, dt: number): void {
+    if (dash) p.dashBuffer = DASH.buffer;
+    if (p.dashBuffer > 0 && p.ship.dash(move.x, move.y)) {
+      p.dashBuffer = 0;
+      this.startDash(p);
+    }
+    p.dashBuffer = Math.max(0, p.dashBuffer - dt);
+  }
+
+  /** Move a ship and its wingmen, and fire its guns and bombs. */
+  private fly(p: Pilot, { move, aim, fire, bomb }: Steering, dt: number): void {
+    const { ship, powers } = p;
+    const charging = ship.dashCharge < 1;
+    ship.update(dt, move.x, move.y, aim);
+    if (p === this.me && charging && ship.dashCharge >= 1) this.sfx.dashReady();
+    if (ship.dashed) this.dashTrail(ship);
+    else this.shipTrail(p, dt);
+    for (const w of p.wingmen) w.update(dt, ship);
+
+    powers.spread = Math.max(0, powers.spread - dt);
+    powers.rapid = Math.max(0, powers.rapid - dt);
+
+    p.fireCooldown -= dt;
+    if (fire && p.fireCooldown <= 0 && !ship.dashing) {
+      p.fireCooldown = powers.rapid > 0 ? POWERUP.rapidInterval : BULLET.fireInterval;
+      this.fire(p);
+    }
+    if (bomb && p.bombs > 0) this.bomb(p);
+  }
+
+  /** The pilot a shard would fly to: the nearest, allowing for their magnets. */
+  private catcher(s: Shard): Pilot {
+    const reach = (p: Pilot) => dist2(s, p.ship) / p.upgrades.magnetRadius ** 2;
+    return this.crew.reduce((a, b) => (reach(b) < reach(a) ? b : a));
+  }
+
+  /** Add a second ship to the crew. It joins in from the next run. */
+  private addFriend(): void {
+    if (this.crew.length > 1) return;
+    const friend = new Pilot(COLORS.friend);
+    this.crew.push(friend);
+    this.me.ship.gfx.parent?.addChild(friend.ship.gfx);
+  }
+
   /** Show the touch buttons that make sense for the current screen. */
   private syncTouch(): void {
     const t = this.touch;
@@ -950,8 +1006,9 @@ export class Game {
     t.setButton('pause', playing || this.state === 'paused', true);
     t.setButton('mute', true, !this.sfx.muted);
     t.setButton('music', true, this.sfx.musicOn);
-    t.setButton('bomb', playing, this.bombs > 0, this.bombs);
-    t.setButton('dash', playing, this.player.dashCharge >= 1, this.player.dashCharge);
+    t.setButton('bomb', playing, this.me.bombs > 0, this.me.bombs);
+    const charge = this.me.ship.dashCharge;
+    t.setButton('dash', playing, charge >= 1, charge);
     t.setButton('quit', this.state === 'paused');
     t.draw(this.time);
   }
@@ -971,7 +1028,7 @@ export class Game {
     this.wallTimer = WALLS.delay;
     this.speedScale = levelSpec(this.level).speed;
     this.meter.boss = bossSpec(this.level);
-    if (this.upgrades.level('autoShield')) this.player.shield = true;
+    for (const p of this.crew) if (p.upgrades.level('autoShield')) p.ship.shield = true;
     if (wave.boss) {
       this.showBanner('WARNING: BOSS', 0xff2d6f, bossName(this.level), true);
       this.sfx.gameOver();
@@ -1029,10 +1086,11 @@ export class Game {
     this.state = 'pick';
     this.hideBanner();
     this.hud.visible = false;
-    this.dashBuffer = 0;
+    for (const p of this.crew) p.dashBuffer = 0;
     this.sfx.setIntensity(0);
-    const ids = this.upgrades.offer();
-    this.picker.open(ids.map((id) => ({ id, level: this.upgrades.level(id) + 1 })));
+    const { upgrades } = this.me;
+    const ids = upgrades.offer();
+    this.picker.open(ids.map((id) => ({ id, level: upgrades.level(id) + 1 })));
     this.layoutPicker();
   }
 
@@ -1049,7 +1107,7 @@ export class Game {
     this.picker.close();
     this.hud.visible = true;
     this.state = 'playing';
-    this.applyUpgrade(id);
+    this.applyUpgrade(this.me, id);
     this.sfx.upgrade();
     this.sfx.setIntensity(this.boss ? 2 : 1);
     if (this.cleared && this.clearTimer <= 0) {
@@ -1060,21 +1118,21 @@ export class Game {
     this.updateHud();
   }
 
-  private applyUpgrade(id: UpgradeId): void {
-    this.upgrades.add(id);
-    this.syncUpgrades();
+  private applyUpgrade(p: Pilot, id: UpgradeId): void {
+    p.upgrades.add(id);
+    this.syncUpgrades(p);
     if (id === 'spareShip') this.lives += 1;
-    if (id === 'bombBay') this.bombs = this.upgrades.maxBombs;
-    if (id === 'autoShield') this.player.shield = true;
+    if (id === 'bombBay') p.bombs = p.upgrades.maxBombs;
+    if (id === 'autoShield') p.ship.shield = true;
   }
 
-  /** Bring the ship and its wingmen in line with the run's upgrades. */
-  private syncUpgrades(): void {
-    this.player.speed = this.upgrades.shipSpeed;
-    this.player.dashRecharge = this.upgrades.dashCooldown;
-    while (this.wingmen.length < this.upgrades.level('wingman')) {
-      const w = new Wingman(this.player, this.wingmen.length % 2 ? -1 : 1);
-      this.wingmen.push(w);
+  /** Bring a ship and its wingmen in line with its upgrades. */
+  private syncUpgrades({ ship, upgrades, wingmen }: Pilot): void {
+    ship.speed = upgrades.shipSpeed;
+    ship.dashRecharge = upgrades.dashCooldown;
+    while (wingmen.length < upgrades.level('wingman')) {
+      const w = new Wingman(ship, wingmen.length % 2 ? -1 : 1);
+      wingmen.push(w);
       this.bulletLayer.addChild(w.gfx);
     }
   }
@@ -1084,7 +1142,7 @@ export class Game {
     this.clearShown = true;
     const bonus = LEVELS.bonus * this.level;
     this.score += bonus;
-    this.bombs = Math.min(this.upgrades.maxBombs, this.bombs + 1);
+    for (const p of this.crew) p.addBomb();
     this.showBanner(
       `LEVEL ${this.level} CLEAR`,
       COLORS.player,
@@ -1108,6 +1166,8 @@ export class Game {
     const W = ARENA.width;
     const H = ARENA.height;
     const out: Vec[] = [];
+    // Formations are laid out around one ship, picked at random.
+    const p = this.ships[Math.floor(Math.random() * this.ships.length)];
     switch (g.formation) {
       case 'corners': {
         const corners = [
@@ -1121,7 +1181,6 @@ export class Game {
       }
       case 'ring': {
         const r = 320;
-        const p = this.player;
         for (let i = 0; i < g.count; i++) {
           const a = (i / g.count) * Math.PI * 2;
           out.push({
@@ -1137,9 +1196,9 @@ export class Game {
         for (let i = 0; i < g.count; i++) {
           const t = (i + 1) / (g.count + 1);
           if (horizontal) {
-            out.push({ x: m + t * (W - 2 * m), y: this.player.y > H / 2 ? m : H - m });
+            out.push({ x: m + t * (W - 2 * m), y: p.y > H / 2 ? m : H - m });
           } else {
-            out.push({ x: this.player.x > W / 2 ? m : W - m, y: m + t * (H - 2 * m) });
+            out.push({ x: p.x > W / 2 ? m : W - m, y: m + t * (H - 2 * m) });
           }
         }
         break;
@@ -1157,7 +1216,7 @@ export class Game {
     for (let tries = 0; tries < 12; tries++) {
       x = rand(margin, ARENA.width - margin);
       y = rand(margin, ARENA.height - margin);
-      if (dist2({ x, y }, this.player) > ENEMY.minSpawnDistance ** 2) break;
+      if (this.ships.every((s) => dist2({ x, y }, s) > ENEMY.minSpawnDistance ** 2)) break;
     }
     return { x, y };
   }
@@ -1217,7 +1276,7 @@ export class Game {
   }
 
   private updateEnemies(dt: number): void {
-    const ctx = { player: this.player, bullets: this.bullets, time: this.time };
+    const ctx = { players: this.ships, bullets: this.bullets, time: this.time };
     for (const e of this.enemies) e.update(dt, ctx);
   }
 
@@ -1241,7 +1300,7 @@ export class Game {
   }
 
   private openWell(): void {
-    const at = wellSpot(this.player, this.wells);
+    const at = wellSpot([...this.ships, ...this.wells]);
     const w = new GravityWell(at.x, at.y);
     this.wells.push(w);
     this.pickupLayer.addChild(w.gfx);
@@ -1289,12 +1348,12 @@ export class Game {
       w.gfx.destroy({ children: true });
       return false;
     });
-    const p = this.player;
     for (const w of this.wells) {
       if (!w.active) continue;
       this.grid.impulse(w.x, w.y, WELL.reach, -WELL.gridPull * dt);
       if (Math.random() < dt * 40) this.wellSpark(w);
-      if (!p.dashing) {
+      for (const p of this.ships) {
+        if (p.dashing) continue;
         const g = w.pull(p, WELL.shipPull);
         p.vx += g.x * dt;
         p.vy += g.y * dt;
@@ -1342,30 +1401,30 @@ export class Game {
 
   // --------------------------------------------------------------- combat
 
-  private fire(): void {
-    const p = this.player;
-    const spreads = this.powers.spread > 0 ? [-POWERUP.spreadAngle, 0, POWERUP.spreadAngle] : [0];
+  private fire(pilot: Pilot): void {
+    const p = pilot.ship;
+    const spreads = pilot.powers.spread > 0 ? [-POWERUP.spreadAngle, 0, POWERUP.spreadAngle] : [0];
     const nose = p.radius * 1.4;
     for (const off of spreads) {
       const a = p.angle + off + rand(-0.03, 0.03);
-      this.addBullet(p.x + Math.cos(p.angle) * nose, p.y + Math.sin(p.angle) * nose, a);
+      this.addBullet(pilot, p.x + Math.cos(p.angle) * nose, p.y + Math.sin(p.angle) * nose, a);
     }
-    if (this.shotCount++ % UPGRADE.wingmanShots === 0) {
-      for (const w of this.wingmen) this.addBullet(w.x, w.y, p.angle + rand(-0.03, 0.03));
+    if (pilot.shotCount++ % UPGRADE.wingmanShots === 0) {
+      for (const w of pilot.wingmen) this.addBullet(pilot, w.x, w.y, p.angle + rand(-0.03, 0.03));
     }
     this.sfx.shoot();
   }
 
-  /** Add one of the player's shots, with the run's upgrades. */
-  private addBullet(x: number, y: number, angle: number): void {
+  /** Add one of a player's shots, with their upgrades. */
+  private addBullet({ ship, upgrades }: Pilot, x: number, y: number, angle: number): void {
     const b = new Bullet(
       x,
       y,
-      Math.cos(angle) * BULLET.speed + this.player.vx * 0.3,
-      Math.sin(angle) * BULLET.speed + this.player.vy * 0.3,
+      Math.cos(angle) * BULLET.speed + ship.vx * 0.3,
+      Math.sin(angle) * BULLET.speed + ship.vy * 0.3,
     );
-    b.bounces = this.upgrades.level('ricochet');
-    b.pierce = this.upgrades.level('piercer');
+    b.bounces = upgrades.level('ricochet');
+    b.pierce = upgrades.level('piercer');
     this.bullets.push(b);
     this.bulletLayer.addChild(b.gfx);
   }
@@ -1396,9 +1455,8 @@ export class Game {
   }
 
   private collectShards(): void {
-    const p = this.player;
     this.shards = this.shards.filter((s) => {
-      if (!pathHit(p.from, p, p.radius, s, s.radius)) return true;
+      if (!this.ships.some((p) => pathHit(p.from, p, p.radius, s, s.radius))) return true;
       s.gfx.destroy();
       if (this.multiplier.add()) {
         this.multPop = 1;
@@ -1434,7 +1492,7 @@ export class Game {
     const up = screenToArena(0, -1, this.rotated);
     const rise = (34 + (0.9 - this.multPopupTimer) * 30) * scale;
     // Near the top edge it would leave the arena, so show it below the ship.
-    const p = this.player;
+    const p = this.me.ship;
     const x = p.x + up.x * rise;
     const y = p.y + up.y * rise;
     const flip = x < 20 || y < 20 ? -1 : 1;
@@ -1445,9 +1503,9 @@ export class Game {
   }
 
   /** Clear the screen: every enemy and enemy shot, plus heavy boss damage. */
-  private bomb(): void {
-    this.bombs -= 1;
-    const p = this.player;
+  private bomb(pilot: Pilot): void {
+    pilot.bombs -= 1;
+    const p = pilot.ship;
     for (const e of this.enemies) {
       if (e.active) {
         this.addPoints(e.score);
@@ -1471,9 +1529,8 @@ export class Game {
     this.sfx.explode(true);
   }
 
-  private startDash(): void {
-    const p = this.player;
-    this.dashHits.clear();
+  private startDash({ ship: p, dashHits }: Pilot): void {
+    dashHits.clear();
     this.particles.burst(p.x, p.y, COLORS.dash, 24, { speed: 420, life: 0.4 });
     this.grid.impulse(p.x, p.y, 160, 500);
     this.shake(0.15);
@@ -1481,8 +1538,7 @@ export class Game {
   }
 
   /** Echoes of the ship and sparks along the stretch dashed this frame. */
-  private dashTrail(): void {
-    const p = this.player;
+  private dashTrail(p: Player): void {
     const dx = p.x - p.from.x;
     const dy = p.y - p.from.y;
     const back = Math.atan2(-dy, -dx);
@@ -1490,7 +1546,7 @@ export class Game {
     for (let i = 0; i < steps; i++) {
       const x = p.from.x + (dx * i) / steps;
       const y = p.from.y + (dy * i) / steps;
-      const e = new Echo(x, y, p.angle);
+      const e = new Echo(x, y, p.angle, p.color);
       this.echoes.push(e);
       this.pickupLayer.addChild(e.gfx);
       this.particles.burst(x, y, COLORS.dash, 4, { speed: 260, life: 0.4, angle: back, spread: 1 });
@@ -1499,10 +1555,9 @@ export class Game {
   }
 
   /** Destroy every enemy along this frame's stretch of a dash. */
-  private dashThrough(dead: Set<Enemy>): void {
-    const p = this.player;
+  private dashThrough({ ship: p, dashHits }: Pilot, dead: Set<Enemy>): void {
     if (this.boss) {
-      const hits = this.boss.ram(p.from, p, DASH.radius, DASH.bossDamage, this.dashHits);
+      const hits = this.boss.ram(p.from, p, DASH.radius, DASH.bossDamage, dashHits);
       if (hits.length) this.shake(0.2);
       for (const hit of hits) this.onBossHit(hit);
     }
@@ -1514,12 +1569,12 @@ export class Game {
     }
   }
 
-  private shipTrail(dt: number): void {
-    const p = this.player;
+  private shipTrail(pilot: Pilot, dt: number): void {
+    const p = pilot.ship;
     const speed = Math.hypot(p.vx, p.vy);
-    this.trailTimer -= dt;
-    if (speed < 60 || this.trailTimer > 0) return;
-    this.trailTimer = 0.02;
+    pilot.trailTimer -= dt;
+    if (speed < 60 || pilot.trailTimer > 0) return;
+    pilot.trailTimer = 0.02;
     const back = Math.atan2(-p.vy, -p.vx);
     this.particles.burst(p.x + Math.cos(back) * 10, p.y + Math.sin(back) * 10, 0xff9a3c, 2, {
       speed: 160,
@@ -1554,9 +1609,8 @@ export class Game {
     this.sfx.explode();
   }
 
-  private explodePlayer(): void {
-    const p = this.player;
-    this.particles.burst(p.x, p.y, COLORS.player, FX.playerBurst, {
+  private explodePlayer(p: Player): void {
+    this.particles.burst(p.x, p.y, p.color, FX.playerBurst, {
       speed: 800,
       life: 1.4,
       length: 1.4,
@@ -1614,19 +1668,19 @@ export class Game {
     this.addPickup(PowerUp.random(d.x + 40, d.y));
   }
 
-  private collect(kind: PowerKind): void {
+  private collect(p: Pilot, kind: PowerKind): void {
     switch (kind) {
       case 'spread':
-        this.powers.spread = POWERUP.duration;
+        p.powers.spread = POWERUP.duration;
         break;
       case 'rapid':
-        this.powers.rapid = POWERUP.duration;
+        p.powers.rapid = POWERUP.duration;
         break;
       case 'shield':
-        this.player.shield = true;
+        p.ship.shield = true;
         break;
       case 'bomb':
-        this.bombs = Math.min(this.upgrades.maxBombs, this.bombs + 1);
+        p.addBomb();
         break;
     }
     this.showBanner(POWER_LABELS[kind], POWER_COLORS[kind]);
@@ -1663,30 +1717,21 @@ export class Game {
       }
     }
 
-    const p = this.player;
-    if (p.dashed) this.dashThrough(dead);
-    for (const pu of this.pickups) {
-      if (pu.life > 0 && pathHit(p.from, p, p.radius * 1.5, pu, pu.radius)) {
-        pu.life = 0;
-        this.collect(pu.kind);
+    for (const pilot of this.crew) {
+      const p = pilot.ship;
+      if (p.dashed) this.dashThrough(pilot, dead);
+      for (const pu of this.pickups) {
+        if (pu.life > 0 && pathHit(p.from, p, p.radius * 1.5, pu, pu.radius)) {
+          pu.life = 0;
+          this.collect(pilot, pu.kind);
+        }
       }
     }
 
     this.collectShards();
 
-    if (!p.safe) {
-      const pr = p.radius * 0.8;
-      const hitEnemy = this.enemies.some(
-        (e) => e.active && !dead.has(e) && circlesHit(p, pr, e, e.radius * 0.85),
-      );
-      const hitShot = this.shots.some((s) => circlesHit(p, pr, s, s.radius * 0.8));
-      const hitBoss =
-        this.boss?.hazards().some((part) => circlesHit(p, pr, part, part.r)) ||
-        this.boss?.beams.some((b) => b.live && beamHits(b, p, pr));
-      const hitWell = this.wells.some((w) => w.swallows(p, pr * 0.5));
-      if (hitEnemy || hitShot || hitBoss || hitWell) {
-        if (!this.playerHit(dead)) return;
-      }
+    for (const p of this.ships) {
+      if (!p.safe && this.touchesDanger(p, dead) && !this.playerHit(p, dead)) return;
     }
 
     if (dead.size) {
@@ -1705,9 +1750,20 @@ export class Game {
     }
   }
 
+  /** Is a ship touching anything that would destroy it? */
+  private touchesDanger(p: Player, dead: Set<Enemy>): boolean {
+    const r = p.radius * 0.8;
+    return (
+      this.enemies.some((e) => e.active && !dead.has(e) && circlesHit(p, r, e, e.radius * 0.85)) ||
+      this.shots.some((s) => circlesHit(p, r, s, s.radius * 0.8)) ||
+      !!this.boss?.hazards().some((part) => circlesHit(p, r, part, part.r)) ||
+      !!this.boss?.beams.some((b) => b.live && beamHits(b, p, r)) ||
+      this.wells.some((w) => w.swallows(p, r * 0.5))
+    );
+  }
+
   /** Returns false if the game ended. */
-  private playerHit(dead: Set<Enemy>): boolean {
-    const p = this.player;
+  private playerHit(p: Player, dead: Set<Enemy>): boolean {
     if (p.shield) {
       p.shield = false;
       p.invuln = 1.2;
@@ -1718,7 +1774,7 @@ export class Game {
     } else {
       this.lives -= 1;
       this.resetMultiplier();
-      this.explodePlayer();
+      this.explodePlayer(p);
       if (this.lives <= 0) {
         this.updateHud();
         this.gameOver();

@@ -95,6 +95,14 @@ export const SHARD = {
   bossFinal: 15,
 };
 
+export const CREW = {
+  // Space between the ships at the start of a run with two.
+  startGap: 160,
+  // Enemies turn to another ship once it is within this share of the distance
+  // to the one they are chasing.
+  switchAt: 0.7,
+};
+
 export const UPGRADE = {
   // Cards offered after each boss.
   choices: 3,
