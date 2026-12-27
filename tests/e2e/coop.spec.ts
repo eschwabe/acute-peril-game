@@ -24,7 +24,9 @@ async function open(page: Page, query = ''): Promise<void> {
     wires.sockets = [];
     window.WebSocket = class extends WebSocket {
       constructor(url: string | URL) {
-        super(wires.offline ? 'ws://localhost:1' : url);
+        // Nothing listens on this port. It can't be one that browsers block, such
+        // as 1: WebKit then never says that the connection closed.
+        super(wires.offline ? 'ws://localhost:65000' : url);
         wires.sockets.push(this);
       }
     };
@@ -175,7 +177,8 @@ test('a guest who drops out gets back into the run', async ({ page, context }) =
   const { score } = await info(page);
   expect(score).toBeGreaterThan(0);
 
-  // Back again, with the same score and upgrades.
+  // Back again after at least one failed try, with the same score and upgrades.
+  await guest.waitForFunction(() => (window as unknown as Wires).sockets.length > 1);
   await reconnect(guest);
   for (const [p, me] of [
     [page, 0],
