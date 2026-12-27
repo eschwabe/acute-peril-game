@@ -60,16 +60,46 @@ export class Arena {
     return this.crew.map((p) => p.ship);
   }
 
-  /** Add a second ship to the crew. It joins in from the next run. */
+  /** A friend who dropped out of this run, with their upgrades, in case they return. */
+  private benched: Pilot | null = null;
+
+  /**
+   * Add a second ship to the crew. It joins in from the next run, unless it
+   * is a friend coming back to this one.
+   */
   addFriend(remote: boolean): void {
     if (this.crew.length > 1) return;
+    if (this.benched) {
+      this.crew.push(this.benched);
+      this.benched = null;
+      return;
+    }
     const friend = new Pilot(COLORS.friend, remote);
     this.crew.push(friend);
     this.layers.ships.addChild(friend.ship.gfx);
   }
 
+  /** Take the friend's ship out of the run, but keep it for their return. */
+  benchFriend(): void {
+    const [friend] = this.crew.splice(1);
+    friend?.hide();
+    this.benched = friend ?? null;
+  }
+
   removeFriend(): void {
+    this.clearBench();
     for (const p of this.crew.splice(1)) p.ship.gfx.destroy({ children: true });
+  }
+
+  /** True if a friend has been part of this run, even if they are gone now. */
+  get shared(): boolean {
+    return this.crew.length > 1 || !!this.benched;
+  }
+
+  private clearBench(): void {
+    for (const w of this.benched?.wingmen ?? []) w.gfx.destroy();
+    this.benched?.ship.gfx.destroy({ children: true });
+    this.benched = null;
   }
 
   /** Empty the arena, leaving only the ships. */
@@ -90,6 +120,7 @@ export class Arena {
     this.echoes = [];
     this.wells = [];
     this.boss = null;
+    this.clearBench();
     FIELD.reset();
   }
 

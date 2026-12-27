@@ -133,6 +133,17 @@ export class App implements Table, RunEvents {
   pause(): void {
     this.state = 'paused';
     this.hud.hideBanner();
+    const { trouble, guest } = this.coop;
+    if (trouble) {
+      const quit = this.touch.active ? 'QUIT to leave' : 'Q to quit';
+      const alone = this.touch.active ? 'Tap to go on alone' : 'P or click to go on alone';
+      this.hud.showConnection('');
+      this.showMenu({
+        title: 'PAUSED',
+        body: `${trouble}\n\n${guest ? '' : `${alone}  ·  `}${quit}`,
+      });
+      return;
+    }
     const upgrades = this.upgradeLines();
     this.showMenu({
       title: 'PAUSED',
@@ -147,6 +158,8 @@ export class App implements Table, RunEvents {
   }
 
   resume(): void {
+    // The host goes on alone if the friend isn't back.
+    if (this.coop.trouble && !this.coop.guest) this.run.arena.benchFriend();
     this.state = 'playing';
     this.menu.hide();
   }
@@ -163,7 +176,7 @@ export class App implements Table, RunEvents {
       this.show(['sound', 'gameOver']);
       this.show(['mood', 0]);
     }
-    const table = arena.crew.length > 1 ? 'coop' : 'solo';
+    const table = arena.shared ? 'coop' : 'solo';
     const stage = guest ? (guest.news?.stage ?? 0) : director.stage;
     const rank = addScore(score.points, director.level, stage, table);
     const headline =
@@ -526,12 +539,13 @@ export class App implements Table, RunEvents {
     this.closePicker();
     // Whoever ran out of time gets one at random.
     run.applyUpgrade(me, this.picked ?? me.upgrades.offer()[0]);
-    if (coop.host) {
-      run.applyUpgrade(friend, coop.host.friendPick ?? friend.upgrades.offer()[0]);
+    if (friend?.remote) {
+      run.applyUpgrade(friend, coop.host?.friendPick ?? friend.upgrades.offer()[0]);
     }
     this.show(['mood', run.arena.boss ? 2 : 1]);
     run.director.advance();
     this.updateHud();
+    if (coop.trouble) this.pause();
   }
 
   // --------------------------------------------------------------- layout

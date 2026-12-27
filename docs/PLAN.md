@@ -139,9 +139,9 @@ to the other. Each step is its own pull request.
    empty arena, and a lag readout. Step 3 replaced the empty arena.
 2. **Two ships in one game** (done): each with its own dash, bombs, power-ups and
    upgrades.
-3. **Playable co-op** (in review): enemies, shots, bosses, hazards and score sent from the
+3. **Playable co-op** (done): enemies, shots, bosses, hazards and score sent from the
    host to the guest, with a lobby on the title screen.
-4. **Rough edges**: dropped connections, players leaving, phones locking, and
+4. **Rough edges** (in review): dropped connections, players leaving, phones locking, and
    reaching the free hosting limit.
 5. **Direct connections** between the browsers, if lag or usage calls for it.
 

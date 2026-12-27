@@ -64,7 +64,15 @@ export class Pilot {
   }
 
   hide(): void {
-    this.ship.gfx.visible = false;
-    for (const w of this.wingmen) w.gfx.visible = false;
+    this.setVisible(false);
+  }
+
+  show(): void {
+    this.setVisible(true);
+  }
+
+  private setVisible(visible: boolean): void {
+    this.ship.gfx.visible = visible;
+    for (const w of this.wingmen) w.gfx.visible = visible;
   }
 }

@@ -99,7 +99,8 @@ Notes:
 ## Two-player co-op
 
 Choose "Play with a friend" on the title screen, start a room, and send your
-friend the link or the code. The run starts when they join. The number in the
+friend the link or the code. The run starts when they join. A player who drops
+out can come back to the same run. The number in the
 bottom-left corner is the round trip between the two browsers.
 
 The host's browser runs the game. A small Cloudflare Worker (`server/`) gives

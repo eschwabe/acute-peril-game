@@ -38,25 +38,37 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
+/** Kept with each connection, to recognize a player who comes back. */
+interface Seat {
+  key: string;
+  /** The host's key, so the host can come back to a room where only the guest is left. */
+  hostKey: string;
+}
+
 /**
  * Two connections, tagged with their role. Nothing is stored: the room exists
- * for as long as its host is connected. It uses the WebSocket Hibernation API,
- * so a host waiting for a friend costs nothing.
+ * for as long as someone is connected, and until the host leaves on purpose.
+ * It uses the WebSocket Hibernation API, so waiting for a friend costs nothing.
  */
 export class Room extends DurableObject<Env> {
   /** Messages from each player in the current second. */
   private readonly counts = new Map<WebSocket, { second: number; n: number }>();
 
   async fetch(request: Request): Promise<Response> {
-    const role = new URL(request.url).searchParams.get('role') as Role;
+    const query = new URL(request.url).searchParams;
+    const role = query.get('role') as Role;
+    const key = query.get('key') ?? '';
     const { 0: client, 1: server } = new WebSocketPair();
     const host = this.player('host');
     const guest = this.player('guest');
 
+    const old = role === 'host' ? host : guest;
+    const hostKey = host ? seat(host).hostKey : guest ? seat(guest).hostKey : key;
+
     let refusal = 0;
-    if (role === 'host' && host) refusal = CLOSE.taken;
+    if (role === 'host' && key !== hostKey) refusal = CLOSE.taken;
     else if (role === 'guest' && !host) refusal = CLOSE.noRoom;
-    else if (role === 'guest' && guest) refusal = CLOSE.full;
+    else if (role === 'guest' && old && seat(old).key !== key) refusal = CLOSE.full;
     if (refusal) {
       // Browsers hide why a connection was refused, so accept it and say why.
       server.accept();
@@ -64,9 +76,13 @@ export class Room extends DurableObject<Env> {
       return new Response(null, { status: 101, webSocket: client });
     }
 
+    // The player's last connection may not have noticed yet that it is dead.
+    old?.close(CLOSE.replaced);
     this.ctx.acceptWebSocket(server, [role]);
-    if (role === 'guest' && host) {
-      tell(host, { type: 'joined' });
+    server.serializeAttachment({ key, hostKey } satisfies Seat);
+    const other = role === 'host' ? guest : host;
+    if (other) {
+      tell(other, { type: 'joined' });
       tell(server, { type: 'joined' });
     }
     return new Response(null, { status: 101, webSocket: client });
@@ -82,8 +98,10 @@ export class Room extends DurableObject<Env> {
     this.other(ws)?.send(message);
   }
 
-  webSocketClose(ws: WebSocket): void {
-    this.leave(ws);
+  webSocketClose(ws: WebSocket, code: number): void {
+    // Answer the close, or the player's browser waits seconds to hear it is done.
+    ws.close();
+    this.leave(ws, code === CLOSE.quit);
   }
 
   webSocketError(ws: WebSocket): void {
@@ -102,11 +120,13 @@ export class Room extends DurableObject<Env> {
     return this.player(this.isHost(ws) ? 'guest' : 'host');
   }
 
-  private leave(ws: WebSocket): void {
+  private leave(ws: WebSocket, quit = false): void {
     this.counts.delete(ws);
+    // Nobody has left if the player is already back on another connection.
+    if (this.player(this.isHost(ws) ? 'host' : 'guest')) return;
     const other = this.other(ws);
     if (!other) return;
-    if (this.isHost(ws)) other.close(CLOSE.hostLeft);
+    if (quit && this.isHost(ws)) other.close(CLOSE.hostLeft);
     else tell(other, { type: 'left' });
   }
 
@@ -120,6 +140,10 @@ export class Room extends DurableObject<Env> {
     count.n += 1;
     return count.n > MAX_RATE;
   }
+}
+
+function seat(ws: WebSocket): Seat {
+  return ws.deserializeAttachment() as Seat;
 }
 
 function tell(ws: WebSocket, message: RoomMessage): void {

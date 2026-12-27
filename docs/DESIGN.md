@@ -175,8 +175,10 @@ ship and its shots hit, so nobody waits for the connection to move or shoot.
 - After a boss both pick an upgrade at the same time, within 20 seconds.
   Whoever runs out of time gets a random one.
 - Either player can pause and resume, or start the next run.
-- When one player leaves, the run ends. The host's room stays open for a friend
-  to join.
+- If the guest drops out, the run pauses. The host can wait or go on alone, and
+  a friend who comes back joins the same run with their upgrades. If the host's
+  connection drops, both wait while it restores itself; the host can go on alone.
+- If the host quits, the run ends for both.
 - Runs together have their own high score table, kept in both browsers.
 
 ## Arena hazards

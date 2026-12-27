@@ -29,6 +29,30 @@ export function safeArea(): Insets {
   };
 }
 
+let awake = false;
+let wakeLock: WakeLockSentinel | null = null;
+
+async function lockScreen(): Promise<void> {
+  if (!awake || wakeLock || document.hidden || !('wakeLock' in navigator)) return;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    // Browsers drop it whenever the page is hidden.
+    lock.addEventListener('release', () => (wakeLock = null));
+    wakeLock = lock;
+    if (!awake) void lock.release();
+  } catch {
+    // Not allowed, as on low battery. The screen just dims as usual.
+  }
+}
+document.addEventListener('visibilitychange', () => void lockScreen());
+
+/** Keep the screen from locking by itself. Browsers only allow it on https pages. */
+export function keepAwake(on: boolean): void {
+  awake = on;
+  if (on) void lockScreen();
+  else void wakeLock?.release();
+}
+
 /**
  * Stop page scrolling, pinch and double-tap zoom, and long-press menus. CSS
  * `touch-action: none` covers most browsers; iOS Safari also needs these.
