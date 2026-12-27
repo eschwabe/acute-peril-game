@@ -6,5 +6,23 @@
     "import/no-cycle": "error",
     "typescript/unbound-method": "off"
   },
+  "overrides": [
+    {
+      "files": ["src/game/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["**/view/*", "**/input/*", "**/net/*", "**/app"],
+                "message": "The rules don't know about the screen, input or network. Use Cues or RunEvents."
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
   "ignorePatterns": ["dist", "dist-e2e", "playwright-report", "test-results"]
 }

@@ -3,7 +3,6 @@ import { ARENA, BULLET, COLORS, DASH, PLAYER, SHOT, UPGRADE } from './config';
 import { FIELD } from './field';
 import { nextId } from './ids';
 import type { Vec } from './math';
-import type { ShipState } from './net/frame';
 
 const SHAPE_STROKE = 3;
 
@@ -37,6 +36,19 @@ function drawShip(color: number): GraphicsContext {
 
 /** Radius of the arc around the ship that shows the dash recharging. */
 const RECHARGE_RADIUS = PLAYER.radius * 1.7;
+
+/** A ship as the other player's browser sees it. */
+export interface ShipState {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  angle: number;
+  dashing: boolean;
+  firing: boolean;
+  /** Blinking, because nothing can hurt it for now. */
+  safe: boolean;
+}
 
 /** The player's ship: an acute triangle pointing toward the cursor. */
 export class Player {

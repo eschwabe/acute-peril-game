@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ARENA } from '../../src/config';
-import { Bullet, Player } from '../../src/entities';
-import { FIELD } from '../../src/field';
+import { ARENA } from '../../src/game/config';
+import { Bullet, Player } from '../../src/game/entities';
+import { FIELD } from '../../src/game/field';
 
 const run = (seconds: number) => {
   for (let i = 0; i < seconds * 60; i++) FIELD.update(1 / 60);

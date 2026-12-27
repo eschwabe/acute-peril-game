@@ -3,14 +3,17 @@
 // what that ship and its shots hit, so neither player has to wait for the
 // other's browser.
 
-import type { Beam } from './bosses';
-import type { Effect } from './effects';
-import type { WallPlan } from './field';
-import type { MeterView } from './meter';
-import type { Pilot } from './pilot';
-import type { UpgradeId } from './upgrades';
+import type { Beam } from '../game/bosses';
+import type { Effect } from '../game/effects';
+import type { WallPlan } from '../game/field';
+import type { MeterView } from '../game/director';
+import type { ShipState } from '../game/entities';
+import type { Pilot } from '../game/pilot';
+import type { Run } from '../game/run';
+import type { UpgradeId } from '../game/upgrades';
 
 export type RunState = 'playing' | 'paused' | 'pick' | 'over';
+export type State = 'title' | 'lobby' | RunState;
 
 /** The parts of a pilot that the host keeps track of. */
 export interface PilotState {
@@ -62,4 +65,30 @@ export const isNews = (g: GuestInfo): boolean =>
 
 export function pilotState({ bombs, ship, powers, upgrades }: Pilot): PilotState {
   return { bombs, shield: ship.shield, powers, upgrades: upgrades.held };
+}
+
+export function shipState({ ship, firing }: Pilot): ShipState {
+  const { x, y, vx, vy, angle, dashed, invuln } = ship;
+  return { x, y, vx, vy, angle, dashing: dashed, firing, safe: invuln > 0 };
+}
+
+/** What co-op needs from the app: the run, the screen it is on, and ways to change it. */
+export interface Table {
+  readonly state: State;
+  readonly run: Run;
+  /** Start a run of our own. */
+  start(): void;
+  /** Clear the arena and show it, for a run that the host started. */
+  begin(): void;
+  pause(): void;
+  resume(): void;
+  gameOver(): void;
+  openPicker(): void;
+  closePicker(): void;
+  openLobby(): void;
+  /** Clear away a run and the friend in it. */
+  endRun(): void;
+  /** Go back to the title screen, leaving the friend if there is one. */
+  toTitle(): void;
+  play(e: Effect): void;
 }

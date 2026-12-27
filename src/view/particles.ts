@@ -1,5 +1,5 @@
 import { Graphics, Particle, ParticleContainer, type Renderer, type Texture } from 'pixi.js';
-import { rand } from './math';
+import { rand } from '../game/math';
 
 interface Spark {
   p: Particle;

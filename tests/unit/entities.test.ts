@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, BULLET, DASH, PLAYER } from '../../src/config';
-import { ENEMIES, Enemy, type EnemyKind } from '../../src/enemies';
-import { Bullet, Player } from '../../src/entities';
+import { ARENA, BULLET, DASH, PLAYER } from '../../src/game/config';
+import { ENEMIES, Enemy, type EnemyKind } from '../../src/game/enemies';
+import { Bullet, Player } from '../../src/game/entities';
 
 const aim = { x: ARENA.width, y: ARENA.height / 2 };
 

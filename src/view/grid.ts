@@ -1,6 +1,6 @@
 import { Graphics } from 'pixi.js';
-import { ARENA, COLORS } from './config';
-import { FIELD } from './field';
+import { ARENA, COLORS } from '../game/config';
+import { FIELD } from '../game/field';
 
 const SPACING = 40;
 const STIFFNESS = 28; // pull back toward rest position

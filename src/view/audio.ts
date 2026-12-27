@@ -1,6 +1,8 @@
 // Sound effects synthesized with the Web Audio API, so the game ships with no
 // audio files. The context starts on the first click, as browsers require.
 
+import type { SoundName } from '../game/effects';
+
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -348,4 +350,10 @@ class Music {
     src.start(t, Math.random() * 0.5);
     src.stop(t + 0.05);
   }
+}
+
+export function playSound(sfx: Sfx, name: SoundName, value = 0): void {
+  if (name === 'explode') sfx.explode(value > 0);
+  else if (name === 'shard') sfx.shard(value);
+  else sfx[name]();
 }

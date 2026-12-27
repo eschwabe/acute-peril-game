@@ -1,11 +1,11 @@
 import type { Graphics } from 'pixi.js';
-import { BOSS_SHAPES, type PartShape } from './bosses';
-import { POWERUP, SHARD, SHOT, WELL } from './config';
-import { ENEMIES, drawEnemy, type EnemyKind } from './enemies';
-import { drawEnemyShot } from './entities';
-import type { Sprite } from './net/frame';
-import { POWER_COLORS, POWER_KINDS, drawPowerUp, type PowerKind } from './powerups';
-import { drawShard } from './shards';
+import { BOSS_SHAPES, type PartShape } from '../game/bosses';
+import { POWERUP, SHARD, SHOT, WELL } from '../game/config';
+import { ENEMIES, drawEnemy, type EnemyKind } from '../game/enemies';
+import { drawEnemyShot } from '../game/entities';
+import type { Sprite } from './frame';
+import { POWER_COLORS, POWER_KINDS, drawPowerUp, type PowerKind } from '../game/powerups';
+import { drawShard } from '../game/shards';
 
 /** A kind of thing that the host moves, and how the guest draws it. */
 export interface SpriteKind {

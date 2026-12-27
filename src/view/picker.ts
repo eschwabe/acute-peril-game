@@ -1,10 +1,10 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { COLORS, UPGRADE } from './config';
-import type { Input } from './input';
-import { clamp } from './math';
-import type { TouchControls } from './touch';
-import { UPGRADES, drawUpgradeIcon, type UpgradeId } from './upgrades';
-import type { Insets } from './viewport';
+import { COLORS, UPGRADE } from '../game/config';
+import type { Input } from '../input/input';
+import { clamp } from '../game/math';
+import type { TouchControls } from '../input/touch';
+import { UPGRADES, drawUpgradeIcon, type UpgradeId } from '../game/upgrades';
+import type { Insets } from '../input/viewport';
 
 const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const GAP = 20;
