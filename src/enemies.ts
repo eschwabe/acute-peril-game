@@ -1,6 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { ENEMY } from './config';
 import { FIELD } from './field';
+import { nextId } from './ids';
 import { chase, rand, type Vec } from './math';
 
 export type EnemyKind =
@@ -51,7 +52,9 @@ function polygon(sides: number, r: number, rotation = 0): number[] {
   return pts;
 }
 
-function drawShape(g: Graphics, kind: EnemyKind, r: number, color: number): void {
+export function drawEnemy(kind: EnemyKind): Graphics {
+  const g = new Graphics();
+  const { radius: r, color } = ENEMIES[kind];
   const fill = { color, alpha: 0.12 };
   const line = { width: STROKE, color, join: 'round' as const };
   switch (kind) {
@@ -93,9 +96,11 @@ function drawShape(g: Graphics, kind: EnemyKind, r: number, color: number): void
         .stroke({ width: 2, color });
       break;
   }
+  return g;
 }
 
 export class Enemy {
+  readonly id = nextId();
   vx = 0;
   vy = 0;
   hp: number;
@@ -106,7 +111,7 @@ export class Enemy {
   readonly score: number;
   readonly shards: number;
   readonly color: number;
-  readonly gfx = new Graphics();
+  readonly gfx: Graphics;
   private hitFlash = 0;
   // Per-kind state.
   private phase = 0;
@@ -132,7 +137,7 @@ export class Enemy {
     this.color = this.spec.color;
     this.hp = this.spec.hp;
     this.spawnTimer = spawnTime;
-    drawShape(this.gfx, kind, this.radius, this.color);
+    this.gfx = drawEnemy(kind);
     this.gfx.position.set(x, y);
 
     if (kind === 'drifter') {

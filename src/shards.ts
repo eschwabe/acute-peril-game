@@ -1,6 +1,7 @@
 import { Graphics, GraphicsContext } from 'pixi.js';
 import { COLORS, SHARD } from './config';
 import { FIELD } from './field';
+import { nextId } from './ids';
 import { dist2, rand, type Vec } from './math';
 
 /** Every shard draws the same sliver, so they share one shape. */
@@ -9,11 +10,14 @@ const SHAPE = new GraphicsContext()
   .fill({ color: COLORS.shard, alpha: 0.3 })
   .stroke({ width: 2, color: COLORS.shard, join: 'round' });
 
+export const drawShard = (): Graphics => new Graphics(SHAPE);
+
 /** A sliver left by a destroyed enemy. Collecting it raises the multiplier. */
 export class Shard {
+  readonly id = nextId();
   life = SHARD.life;
   readonly radius = SHARD.radius;
-  readonly gfx = new Graphics(SHAPE);
+  readonly gfx = drawShard();
   private vx: number;
   private vy: number;
   private readonly spin = rand(2, 5) * (Math.random() < 0.5 ? -1 : 1);
@@ -65,7 +69,8 @@ export class Shard {
 /** The score multiplier: rises a step at a time as shards are collected. */
 export class Multiplier {
   value = 1;
-  private shards = 0;
+  /** Shards collected toward the next step. */
+  shards = 0;
 
   /** Shards needed to get from the current step to the next. */
   private get cost(): number {

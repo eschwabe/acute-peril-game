@@ -23,28 +23,59 @@ const CSS = `
   text-align: center; text-transform: uppercase; letter-spacing: 4px;
   -webkit-user-select: text; user-select: text;
 }
+@media (max-height: 420px) {
+  .lobby { padding: 12px 24px; }
+  .lobby p { margin: 6px 0; }
+  .lobby button, .lobby input { min-height: 40px; margin-top: 8px; }
+}
+button.invite {
+  position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); translate: -50%;
+  height: 44px; padding: 0 20px; border-radius: 22px; cursor: pointer; touch-action: manipulation;
+  font: 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #fff; background: #10122acc; border: 2px solid #6080ff;
+}
+button.invite[hidden] { display: none; }
 .lobby input::placeholder { text-transform: none; letter-spacing: 0; color: #9fb0ff; }
 `;
 
 interface Actions {
+  /** The panel is about to cover the title screen. */
+  open(): void;
   host(): void;
   join(code: string): void;
+  /** Give up on a room. */
   cancel(): void;
+  /** Go back to the title screen. */
+  back(): void;
 }
+
+/** Room at the bottom of the title screen for the button that opens the panel. */
+export const INVITE_HEIGHT = 64;
 
 /** The panel for starting or joining a room. Plain HTML, so phones offer a keyboard. */
 export class Lobby {
   private readonly root = document.createElement('div');
+  private readonly invite: HTMLButtonElement;
 
   constructor(private readonly actions: Actions) {
     const style = document.createElement('style');
     style.textContent = CSS;
     document.head.append(style);
     this.root.className = 'lobby';
-    document.body.append(this.root);
+    this.root.hidden = true;
+    this.invite = button('Play with a friend', () => this.showStart());
+    this.invite.className = 'invite';
+    this.invite.hidden = true;
+    document.body.append(this.root, this.invite);
+  }
+
+  /** Show or hide the title screen's button. */
+  offer(shown: boolean): void {
+    this.invite.hidden = !shown;
   }
 
   showStart(problem = ''): void {
+    this.actions.open();
     const input = document.createElement('input');
     input.placeholder = 'Room code';
     input.setAttribute('aria-label', 'Room code');
@@ -63,6 +94,7 @@ export class Lobby {
       paragraph('or join a friend'),
       input,
       button('Join', join),
+      button('Back', () => this.actions.back()),
     );
   }
 
@@ -77,13 +109,14 @@ export class Lobby {
     this.show(heading('Connecting...'), button('Cancel', () => this.actions.cancel()));
   }
 
-  showWaiting(code: string): void {
+  showWaiting(code: string, note = ''): void {
     const link = new URL(location.href);
     link.search = `?room=${code}`;
     link.hash = '';
     const share = button('Copy link', () => void this.copy(share, link.href), true);
     this.show(
       heading('Your room is ready'),
+      ...(note ? [paragraph(note, 'problem')] : []),
       paragraph('Send the link to a friend, or tell them this code:'),
       paragraph(code, 'code'),
       share,

@@ -1,7 +1,9 @@
 import { Container, Graphics, GraphicsContext } from 'pixi.js';
 import { ARENA, BULLET, COLORS, DASH, PLAYER, SHOT, UPGRADE } from './config';
 import { FIELD } from './field';
+import { nextId } from './ids';
 import type { Vec } from './math';
+import type { ShipState } from './net/frame';
 
 const SHAPE_STROKE = 3;
 
@@ -130,6 +132,19 @@ export class Player {
     this.angle = Math.atan2(aim.y - this.y, aim.x - this.x);
   }
 
+  /** Go where the friend's browser says this ship is. */
+  follow(s: ShipState): void {
+    this.from.x = this.x;
+    this.from.y = this.y;
+    this.x = s.x;
+    this.y = s.y;
+    this.vx = s.vx;
+    this.vy = s.vy;
+    this.angle = s.angle;
+    this.dashed = s.dashing;
+    this.invuln = s.safe ? 1 : 0;
+  }
+
   private fly(dt: number, moveX: number, moveY: number): void {
     // Full-strength diagonals for keys; analog sticks keep their partial push.
     const len = Math.max(1, Math.hypot(moveX, moveY));
@@ -223,6 +238,8 @@ export class Wingman {
 export class Bullet {
   life = BULLET.life;
   radius = BULLET.radius;
+  /** A friend's shot. Their browser decides what it hits, so here it's only for show. */
+  ghost = false;
   /** Wall bounces and extra enemies this shot has left, from upgrades. */
   bounces = 0;
   pierce = 0;
@@ -273,11 +290,21 @@ export class Bullet {
   }
 }
 
+export function drawEnemyShot(): Graphics {
+  return new Graphics()
+    .circle(0, 0, SHOT.radius)
+    .fill({ color: SHOT.color, alpha: 0.35 })
+    .stroke({ width: 2, color: SHOT.color })
+    .circle(0, 0, SHOT.radius * 0.35)
+    .fill(0xffffff);
+}
+
 /** A slow glowing orb fired by the boss. */
 export class EnemyShot {
+  readonly id = nextId();
   life = SHOT.life;
   readonly radius = SHOT.radius;
-  readonly gfx = new Graphics();
+  readonly gfx = drawEnemyShot();
 
   constructor(
     public x: number,
@@ -285,12 +312,6 @@ export class EnemyShot {
     public vx: number,
     public vy: number,
   ) {
-    this.gfx
-      .circle(0, 0, SHOT.radius)
-      .fill({ color: SHOT.color, alpha: 0.35 })
-      .stroke({ width: 2, color: SHOT.color })
-      .circle(0, 0, SHOT.radius * 0.35)
-      .fill(0xffffff);
     this.gfx.position.set(x, y);
   }
 

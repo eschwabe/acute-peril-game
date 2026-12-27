@@ -33,7 +33,7 @@ export const CLOSE = {
 } as const;
 
 /** Biggest message the room passes on, in bytes. */
-export const MAX_MESSAGE = 16 * 1024;
+export const MAX_MESSAGE = 32 * 1024;
 /** Most messages a second from one player; the game sends SEND_RATE. */
 export const MAX_RATE = 100;
 /** Messages each player sends a second. Hosting cost is in proportion to it. */

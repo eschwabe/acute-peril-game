@@ -2,10 +2,28 @@ import { Container, Graphics } from 'pixi.js';
 import { ARENA, SHOT } from '../config';
 import type { EnemyKind } from '../enemies';
 import { FIELD } from '../field';
+import { nextId } from '../ids';
 import { circlesHit, pathHit, type Vec } from '../math';
+
+/** How one kind of boss part looks, and how big it is. */
+export interface PartShape {
+  /** Radius that shots hit. */
+  r: number;
+  /** Radius that hurts the ship. */
+  contact: number;
+  color: number;
+  draw(): Graphics;
+  /**
+   * For armor: whether it stops a shot at an offset from its middle. Shots
+   * that it stops do no damage.
+   */
+  stops?(dx: number, dy: number, rotation: number, radius: number): boolean;
+}
 
 /** One shape of a boss, with its own health. Positions are in the arena. */
 export interface Part {
+  readonly id: number;
+  readonly shape: PartShape;
   gfx: Graphics;
   x: number;
   y: number;
@@ -73,13 +91,19 @@ export abstract class Boss {
   constructor(
     readonly level: number,
     readonly name: string,
+    /** Multiplies its health, as when two players face it. */
+    private readonly toughness = 1,
   ) {
     this.gfx.addChild(this.beamGfx);
   }
 
   /** Total health for a boss of this level, to share out among its parts. */
   protected get budget(): number {
-    return 76 + 27 * this.level;
+    return this.tough(76 + 27 * this.level);
+  }
+
+  protected tough(hp: number): number {
+    return Math.round(hp * this.toughness);
   }
 
   /** How many times this boss has come around already: 0, then 1 in Overdrive. */
@@ -110,8 +134,12 @@ export abstract class Boss {
   /** Put the parts in place around the boss. Runs every frame. */
   protected abstract pose(dt: number): void;
 
-  protected addPart(gfx: Graphics, spec: Omit<Part, 'gfx' | 'x' | 'y' | 'flash'>, at?: Vec): Part {
-    const p: Part = { ...spec, gfx, x: at?.x ?? this.x, y: at?.y ?? this.y, flash: 0 };
+  protected addPart(shape: PartShape, hp: number, score: number, at: Vec = this): Part {
+    const gfx = shape.draw();
+    const { r, contact, color } = shape;
+    const p: Part = {
+      id: nextId(), shape, gfx, x: at.x, y: at.y, r, contact, hp, color, score, flash: 0,
+    };
     gfx.position.set(p.x, p.y);
     this.parts.push(p);
     this.gfx.addChild(gfx);
@@ -132,7 +160,7 @@ export abstract class Boss {
       p.gfx.position.set(p.x, p.y);
       p.gfx.scale.set(p.flash > 0 ? 1.12 : 1);
     }
-    this.drawBeams();
+    drawBeams(this.beamGfx, this.beams, this.time);
   }
 
   /** What hurts the ship on contact, besides beams. */
@@ -140,12 +168,21 @@ export abstract class Boss {
     return this.parts.filter((p) => p.hp > 0).map((p) => ({ x: p.x, y: p.y, r: p.contact }));
   }
 
+  /** The parts still standing, armor included. */
+  get standing(): readonly Part[] {
+    return this.parts.filter((p) => p.hp > 0);
+  }
+
   /** Test one of the player's shots against the boss. */
   hitTest(shot: Vec, radius: number): BossHit {
-    for (const p of this.parts) {
-      if (p.hp > 0 && circlesHit(shot, radius, p, p.r)) return this.damage(p, 1);
-    }
-    return { hit: false };
+    const p = partHit(this.standing, shot, radius);
+    return p ? this.damage(p, 1) : { hit: false };
+  }
+
+  /** Damage one part, as reported by the other player's browser. */
+  strike(id: number, damage: number): BossHit {
+    const p = this.standing.find((q) => q.id === id);
+    return p ? this.damage(p, damage) : { hit: false };
   }
 
   /**
@@ -155,7 +192,7 @@ export abstract class Boss {
   ram(from: Vec, to: Vec, radius: number, damage: number, already: Set<object>): BossHit[] {
     const hits: BossHit[] = [];
     for (const p of [...this.parts]) {
-      if (p.hp <= 0 || already.has(p) || !pathHit(from, to, radius, p, p.r)) continue;
+      if (p.hp <= 0 || p.shape.stops || already.has(p) || !pathHit(from, to, radius, p, p.r)) continue;
       already.add(p);
       hits.push(this.damage(p, damage));
     }
@@ -205,25 +242,44 @@ export abstract class Boss {
     return { x: at.x, y: at.y, angle, length: FIELD.reach(at, angle), width, live };
   }
 
-  private drawBeams(): void {
-    const g = this.beamGfx.clear();
-    for (const b of this.beams) {
-      const ex = b.x + Math.cos(b.angle) * b.length;
-      const ey = b.y + Math.sin(b.angle) * b.length;
-      const line = (width: number, color: number, alpha: number) =>
-        g.moveTo(b.x, b.y).lineTo(ex, ey).stroke({ width, color, alpha, cap: 'round' });
-      if (!b.live) {
-        line(2, BEAM_COLOR, 0.45 + 0.35 * Math.sin(this.time * 30));
-        continue;
-      }
-      line(b.width * (1.5 + 0.2 * Math.sin(this.time * 50)), BEAM_COLOR, 0.25);
-      line(b.width, BEAM_COLOR, 0.8);
-      line(b.width * 0.35, 0xffffff, 1);
-    }
-  }
 }
 
 const BEAM_COLOR = 0xff3b5c;
+
+export function drawBeams(g: Graphics, beams: readonly Beam[], time: number): void {
+  g.clear();
+  for (const b of beams) {
+    const ex = b.x + Math.cos(b.angle) * b.length;
+    const ey = b.y + Math.sin(b.angle) * b.length;
+    const line = (width: number, color: number, alpha: number) =>
+      g.moveTo(b.x, b.y).lineTo(ex, ey).stroke({ width, color, alpha, cap: 'round' });
+    if (!b.live) {
+      line(2, BEAM_COLOR, 0.45 + 0.35 * Math.sin(time * 30));
+      continue;
+    }
+    line(b.width * (1.5 + 0.2 * Math.sin(time * 50)), BEAM_COLOR, 0.25);
+    line(b.width, BEAM_COLOR, 0.8);
+    line(b.width * 0.35, 0xffffff, 1);
+  }
+}
+
+/** Does a boss's laser touch a circle? */
+export function beamHits(b: Beam, c: Vec, r: number): boolean {
+  const end = { x: b.x + Math.cos(b.angle) * b.length, y: b.y + Math.sin(b.angle) * b.length };
+  return pathHit(b, end, b.width / 2, c, r);
+}
+
+/** The part a shot has run into, if any. Armor comes before what it covers. */
+export function partHit<T extends Vec & { shape: PartShape; gfx: { rotation: number } }>(
+  parts: readonly T[],
+  shot: Vec,
+  radius: number,
+): T | undefined {
+  const armor = parts.find((p) =>
+    p.shape.stops?.(shot.x - p.x, shot.y - p.y, p.gfx.rotation, radius),
+  );
+  return armor ?? parts.find((p) => !p.shape.stops && circlesHit(shot, radius, p, p.shape.r));
+}
 
 /**
  * A boss with a core that can only be hurt once everything guarding it is

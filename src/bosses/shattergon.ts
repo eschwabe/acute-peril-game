@@ -1,7 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { FIELD } from '../field';
 import { rand, type Vec } from '../math';
-import { Boss, outline, polygon, type BossActions, type Part } from './boss';
+import { Boss, outline, polygon, type BossActions, type Part, type PartShape } from './boss';
 
 /** Whole, then two halves, then four shards. */
 const SIZES = [
@@ -9,6 +9,23 @@ const SIZES = [
   { r: 44, color: 0xffc04d, share: 0.17, speed: 170, score: 750 },
   { r: 25, color: 0xffe08a, share: 0.075, speed: 210, score: 500 },
 ];
+
+/** A piece of each size, from the whole down to a shard. */
+export const SHATTERGON_SHAPES: PartShape[] = SIZES.map(({ r, color }, size) => ({
+  r,
+  contact: r * 0.85,
+  color,
+  draw() {
+    const g = outline(new Graphics(), polygon(5, r), color, size ? 3 : 4);
+    // Cracks from the middle to each corner show where it will break.
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      g.moveTo(0, 0).lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    g.stroke({ width: 1.5, color, alpha: 0.7 });
+    return g.poly(polygon(5, r * 0.45, Math.PI / 5), true).stroke({ width: 2, color });
+  },
+}));
 /** Pieces can't be hurt this long after breaking off, so they get clear. */
 const SPLIT_GRACE = 0.35;
 
@@ -33,8 +50,8 @@ export class Shattergon extends Boss {
   private spiralTimer = 0;
   private summonTimer = 6;
 
-  constructor(level: number, name: string) {
-    super(level, name);
+  constructor(level: number, name: string, toughness?: number) {
+    super(level, name, toughness);
     this.addPiece(0, this, 0);
     // The bar covers the pieces still to come, not only what's on screen.
     this.maxHp = SIZES.reduce((n, _, size) => n + this.sizeHp(size) * 2 ** size, 0);
@@ -68,28 +85,10 @@ export class Shattergon extends Boss {
   }
 
   private addPiece(size: number, at: Vec, direction: number): void {
-    const { r, color, score } = SIZES[size];
-    const g = outline(new Graphics(), polygon(5, r), color, size ? 3 : 4);
-    // Cracks from the middle to each corner show where it will break.
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      g.moveTo(0, 0).lineTo(Math.cos(a) * r, Math.sin(a) * r);
-    }
-    g.stroke({ width: 1.5, color, alpha: 0.7 });
-    g.poly(polygon(5, r * 0.45, Math.PI / 5), true).stroke({ width: 2, color });
     const last = size === SIZES.length - 1;
-    const part = this.addPart(
-      g,
-      {
-        r,
-        contact: r * 0.85,
-        hp: this.sizeHp(size),
-        color,
-        // The usual 5000 for beating a boss is split between the four shards.
-        score: last ? 1250 * this.level : score,
-      },
-      at,
-    );
+    // The usual 5000 for beating a boss is split between the four shards.
+    const score = last ? 1250 * this.level : SIZES[size].score;
+    const part = this.addPart(SHATTERGON_SHAPES[size], this.sizeHp(size), score, at);
     const burst = size ? 380 : 0;
     this.pieces.push({
       part,

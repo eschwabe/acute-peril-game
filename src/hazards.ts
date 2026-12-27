@@ -1,5 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import { ARENA, WELL } from './config';
+import { nextId } from './ids';
 import { dist2, rand, type Vec } from './math';
 
 /** Radius of a well's falling ring at its widest. */
@@ -29,6 +30,8 @@ export class GravityWell {
   constructor(
     public readonly x: number,
     public readonly y: number,
+    /** Given only for a copy of the host's well. */
+    readonly id = nextId(),
   ) {
     const r = WELL.coreRadius;
     const color = WELL.color;
@@ -53,6 +56,11 @@ export class GravityWell {
   /** True while it pulls and its core is dangerous. */
   get active(): boolean {
     return this.warm <= 0 && this.left > 0;
+  }
+
+  /** True until it starts to fade out. */
+  get open(): boolean {
+    return this.left > 0;
   }
 
   /** Start fading out. */

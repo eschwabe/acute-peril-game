@@ -26,6 +26,13 @@ describe('high scores', () => {
     expect(loadScores()).toHaveLength(5);
   });
 
+  it('keeps scores with a friend apart', () => {
+    addScore(500, 1, 1);
+    expect(addScore(100, 1, 1, 'coop')).toBe(0);
+    expect(loadScores().map((e) => e.score)).toEqual([500]);
+    expect(loadScores('coop').map((e) => e.score)).toEqual([100]);
+  });
+
   it('survives corrupt saved data', () => {
     store.set(KEY, '{nope');
     expect(loadScores()).toEqual([]);

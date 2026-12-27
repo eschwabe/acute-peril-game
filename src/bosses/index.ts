@@ -1,18 +1,29 @@
-import { Apex } from './apex';
-import type { Boss } from './boss';
-import { Crossbeam } from './crossbeam';
-import { Hexarch } from './hexarch';
-import { Orrery } from './orrery';
-import { Shattergon } from './shattergon';
+import { Apex, APEX_SHAPES } from './apex';
+import type { Boss, PartShape } from './boss';
+import { Crossbeam, CROSSBEAM_SHAPES } from './crossbeam';
+import { Hexarch, HEXARCH_SHAPES } from './hexarch';
+import { Orrery, ORRERY_SHAPES } from './orrery';
+import { Shattergon, SHATTERGON_SHAPES } from './shattergon';
 
-export type { Beam, Boss, BossHit, BossSound } from './boss';
+export { beamHits, drawBeams, partHit } from './boss';
+export type { Beam, Boss, BossHit, BossSound, PartShape } from './boss';
+export { drawOrbits } from './orrery';
+
+/** Every shape that a boss can be built from. */
+export const BOSS_SHAPES: PartShape[] = [
+  ...HEXARCH_SHAPES,
+  ...CROSSBEAM_SHAPES,
+  ...SHATTERGON_SHAPES,
+  ...ORRERY_SHAPES,
+  ...APEX_SHAPES,
+];
 
 interface BossSpec {
   name: string;
   /** Shape and color of its icon on the level meter; 0 sides is a circle. */
   sides: number;
   color: number;
-  create: new (level: number, name: string) => Boss;
+  create: new (level: number, name: string, toughness?: number) => Boss;
 }
 
 /** One boss per authored level. Overdrive levels go through them again. */
@@ -37,6 +48,7 @@ export function bossName(level: number): string {
   return mark ? `${name} MK ${ROMAN[mark] ?? mark + 1}` : name;
 }
 
-export function createBoss(level: number): Boss {
-  return new (bossSpec(level).create)(level, bossName(level));
+/** The level's boss, with its health multiplied by `toughness`. */
+export function createBoss(level: number, toughness = 1): Boss {
+  return new (bossSpec(level).create)(level, bossName(level), toughness);
 }

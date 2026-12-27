@@ -1,22 +1,30 @@
 import { Application, BlurFilter, Container, Graphics, Rectangle, Text, TextStyle } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
-import { bossName, bossSpec, createBoss, type Beam, type Boss, type BossHit, type BossSound } from './bosses';
+import { beamHits, bossName, bossSpec, createBoss, partHit, type Boss, type BossHit, type BossSound } from './bosses';
 import { ARENA, BOMB, BULLET, COLORS, CREW, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WALLS, WAVES, WELL } from './config';
 import { readSteering, screenToArena, type Steering } from './controls';
+import { isNews, noNews, pilotState, type GuestInfo, type HostInfo, type PilotState } from './coop';
+import { playSound, type Effect, type SoundName } from './effects';
 import { Enemy, type EnemyKind } from './enemies';
 import { Bullet, Echo, EnemyShot, Wingman, type Player } from './entities';
 import { FIELD } from './field';
 import { WarpGrid } from './grid';
 import { GravityWell, wellSpot } from './hazards';
 import { Input } from './input';
+import { INVITE_HEIGHT, Lobby } from './lobby';
 import { chase, circlesHit, clamp, dist2, pathHit, rand, type Vec } from './math';
 import { LevelMeter, type MeterView } from './meter';
+import { Mirror, beamsAt, type Copy } from './mirror';
+import { spritesAt } from './net/frame';
+import { Link } from './net/link';
+import { Peer } from './net/peer';
 import { Particles } from './particles';
 import { UpgradePicker } from './picker';
 import { Pilot } from './pilot';
 import { addScore, formatScores, loadScores } from './scores';
 import { Multiplier, Shard } from './shards';
+import { SPRITE_KINDS, spritesOf } from './sprites';
 import { TouchControls } from './touch';
 import { type UpgradeId } from './upgrades';
 import { safeArea, type Insets } from './viewport';
@@ -31,12 +39,22 @@ import {
   type WavePlan,
 } from './waves';
 
-type State = 'title' | 'playing' | 'paused' | 'pick' | 'over';
+type State = 'title' | 'lobby' | 'playing' | 'paused' | 'pick' | 'over';
 
 const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 
 /** Width of the multiplier's progress bar, before HUD scaling. */
 const MULT_BAR = 40;
+/** Milliseconds without news before the friend is shown as away. */
+const AWAY = 1500;
+
+/** Everything but the wells that destroys a ship on contact. */
+interface Dangers {
+  enemies: readonly (Vec & { radius: number })[];
+  shots: readonly (Vec & { radius: number })[];
+  parts: readonly (Vec & { r: number })[];
+  beams: Boss['beams'];
+}
 
 export class Game {
   private readonly input: Input;
@@ -99,6 +117,29 @@ export class Game {
   private wallsIn = false;
   /** Hazards already named in a banner this run. */
   private readonly introduced = new Set<string>();
+  private readonly lobby: Lobby;
+  private link: Link | null = null;
+  /** The friend's browser: at most one of these is set, by which of us runs the game. */
+  private asHost: Peer<GuestInfo, HostInfo> | null = null;
+  private asGuest: Peer<HostInfo, GuestInfo> | null = null;
+  /** Counts runs, so late messages about the last one can be told apart. */
+  private run = 0;
+  /** Host: what the friend should see and hear, since the last message. */
+  private effects: Effect[] = [];
+  /** Host: the guest's bombs and crashes dealt with this run. */
+  private seen = { bombs: 0, crashes: 0 };
+  private sentState: State = 'title';
+  /** Guest: the host's arena, its latest word on the run, and what to tell it. */
+  private readonly mirror: Mirror;
+  private news: HostInfo | null = null;
+  private orders = noNews(0);
+  /** Guest: bombs and crashes this run, to compare with what the host has seen. */
+  private spent = { bombs: 0, crashes: 0 };
+  /** Upgrades picked on the current upgrade screen, and the time left. */
+  private picked: UpgradeId | null = null;
+  private friendPick: UpgradeId | null = null;
+  private pickTimer = 0;
+
   private boss: Boss | null = null;
   private bossTarget: Player | null = null;
 
@@ -140,7 +181,26 @@ export class Game {
   private speedScale = 1;
   private attractTimer = 0;
 
-  constructor(private readonly app: Application) {
+  /** Lag, or a note that the friend is away. */
+  private readonly netText: Text;
+
+  /** `room` is the code from a friend's link, or empty. */
+  constructor(private readonly app: Application, room = '') {
+    this.lobby = new Lobby({
+      open: () => this.openLobby(),
+      host: () => this.connect(Link.host()),
+      join: (code) => this.connect(Link.join(code)),
+      cancel: () => {
+        this.leaveRoom();
+        this.lobby.showStart();
+      },
+      back: () => this.toTitle(),
+    });
+    this.mirror = new Mirror({
+      pickups: this.pickupLayer,
+      enemies: this.enemyLayer,
+      shots: this.bulletLayer,
+    });
     this.input = new Input(app.canvas);
     this.touch = new TouchControls(app.canvas);
     this.touch.onActiveChange = () => {
@@ -217,7 +277,13 @@ export class Game {
     });
     this.subBanner.anchor.set(0.5);
     this.subBanner.visible = false;
+    this.netText = new Text({
+      text: '',
+      style: { fontFamily: FONT, fontSize: 13, fill: COLORS.text },
+    });
+    this.netText.anchor.set(0, 1);
     this.hud.addChild(
+      this.netText,
       this.scoreText,
       this.multText,
       this.multBar,
@@ -287,8 +353,12 @@ export class Game {
     app.renderer.on('resize', () => this.layout());
     window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 300));
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.state === 'playing') this.pause();
+      if (!document.hidden || this.state !== 'playing') return;
+      this.askPause();
+      // A hidden page stops drawing, so this can't wait for the next frame.
+      this.sendNews();
     });
+    if (room) this.lobby.join(room);
 
     app.ticker.add((ticker) => this.tick(Math.min(ticker.deltaMS / 1000, 1 / 20)));
     // Helpers on `window.__peril` for testing levels quickly, in dev mode or in
@@ -370,7 +440,7 @@ export class Game {
           shots: this.shots.map((s) => ({ x: s.x, y: s.y, vx: s.vx, vy: s.vy })),
           meter: this.meter.shown,
           clearing: this.clearTimer > 0,
-          enemies: this.enemies.length,
+          enemies: this.asGuest ? this.mirror.enemies.length : this.enemies.length,
           score: this.score,
           multiplier: this.multiplier.value,
           multiplierProgress: this.multiplier.progress,
@@ -391,6 +461,12 @@ export class Game {
           shield: this.me.ship.shield,
           upgrades: this.me.upgrades.summary(),
           bullets: this.bullets.length,
+          net: this.link && {
+            state: this.link.state,
+            code: this.link.code,
+            lag: this.asHost?.lag ?? this.asGuest?.lag ?? null,
+          },
+          sights: this.mirror.sights,
           wingmen: this.me.wingmen.length,
           wells: this.wells.map((w) => ({ x: w.x, y: w.y, active: w.active })),
         }),
@@ -414,7 +490,7 @@ export class Game {
     const fitTurned = Math.min(availW / ARENA.height, (h - 80 * hs - pad) / ARENA.width);
     // Turn the arena on its side when that makes it noticeably bigger.
     const rotated = fitTurned > fitFlat * 1.1;
-    if (rotated !== this.rotated && this.state === 'playing' && touch) this.pause();
+    if (rotated !== this.rotated && this.state === 'playing' && touch) this.askPause();
     this.rotated = rotated;
     // Narrow screens put the multiplier and power-ups under the score.
     const narrow = rotated || w < 700;
@@ -456,6 +532,7 @@ export class Game {
       ? Math.min(420, hudRight - hudLeft - 70)
       : Math.min(420, w * 0.35, hudRight - hudLeft - 2 * 190 * hs - 30);
     this.livesText.position.set(hudRight, hudTop);
+    this.netText.position.set(safe.left + 8, h - safe.bottom - 6);
     this.hudScale = hs;
     this.hudNarrow = narrow;
     this.layoutScoreRow();
@@ -497,6 +574,7 @@ export class Game {
     const w = this.app.screen.width;
     const h = this.app.screen.height;
     const safe = safeArea();
+    if (this.state === 'title') safe.bottom += INVITE_HEIGHT;
     // Lay out in unscaled coordinates around x = 0, title at y = 0.
     this.overlayTitle.position.set(0, 0);
     this.overlayGlow.position.set(0, 0);
@@ -566,10 +644,13 @@ export class Game {
     this.hideBanner();
     this.speedScale = 1;
     this.sfx.setIntensity(0);
+    this.lobby.offer(true);
+    const [best] = loadScores('coop');
     this.showOverlay(
       'ACUTE PERIL',
       `${this.controlsHelp()}\n\n${this.touch.active ? 'Tap' : 'Click'} to start`,
-      `HIGH SCORES\n\n${formatScores(loadScores())}`,
+      `HIGH SCORES\n\n${formatScores(loadScores())}` +
+        (best ? `\n\nBEST TOGETHER  ${best.score}` : ''),
       true,
     );
   }
@@ -645,6 +726,7 @@ export class Game {
   }
 
   private levelLabel(): string {
+    if (this.asGuest) return this.news?.label ?? '';
     const wave = this.wave;
     if (!wave) return '';
     if (this.cleared) return `LEVEL ${this.level} CLEAR`;
@@ -653,6 +735,7 @@ export class Game {
   }
 
   private meterView(): MeterView {
+    if (this.asGuest && this.news) return this.news.meter;
     const wave = this.wave;
     if (this.cleared) return { phase: 'clear' };
     if (wave?.boss) {
@@ -683,6 +766,7 @@ export class Game {
     }
     for (const w of this.wells) w.gfx.destroy({ children: true });
     this.boss?.gfx.destroy({ children: true });
+    this.mirror.clear();
     this.enemies = [];
     this.bullets = [];
     this.shots = [];
@@ -698,36 +782,55 @@ export class Game {
     this.wallsIn = false;
   }
 
+  /** Start a run of our own; a guest's starts with the host's word. */
   private start(): void {
+    const start = startingPoint();
+    this.run += 1;
+    this.effects = [];
+    this.seen = { bombs: 0, crashes: 0 };
+    this.lives = this.crew.length > 1 ? CREW.lives : PLAYER.lives;
+    this.level = start.level;
+    this.nextIndex = start.index;
+    this.speedScale = levelSpec(this.level).speed;
+    this.breakTimer = 1;
+    this.show(['sound', 'start']);
+    this.show(['mood', 1]);
+    this.begin();
+  }
+
+  /** Clear the arena and show it, for a new run. */
+  private begin(): void {
     this.clearEntities();
     this.crew.forEach((p, i) => {
       p.reset();
-      // Side by side in the middle.
-      p.ship.x += (i - (this.crew.length - 1) / 2) * CREW.startGap;
+      // Side by side in the middle. The guest's list is the other way round.
+      const side = (i - (this.crew.length - 1) / 2) * (this.asGuest ? -1 : 1);
+      p.ship.x += side * CREW.startGap;
       this.syncUpgrades(p);
     });
+    this.picker.close();
+    this.lobby.offer(false);
+    this.lobby.hide();
     this.introduced.clear();
     this.score = 0;
     this.multiplier.reset();
     this.multPop = 0;
-    this.lives = PLAYER.lives;
     this.wave = null;
     this.waveDone = false;
     this.clearTimer = 0;
-    this.breakTimer = 1;
     this.meter.reset();
-    const start = startingPoint();
-    this.level = start.level;
-    this.nextIndex = start.index;
-    this.speedScale = levelSpec(this.level).speed;
     this.particles.clear();
     this.trauma = 0;
-    this.sfx.start();
-    this.sfx.setIntensity(1);
     this.overlay.visible = false;
     this.hud.visible = true;
     this.state = 'playing';
     this.updateHud();
+  }
+
+  /** Pause, or as a guest ask the host to. */
+  private askPause(): void {
+    if (this.asGuest) this.orders.ask = 'pause';
+    else this.pause();
   }
 
   private pause(): void {
@@ -765,10 +868,12 @@ export class Game {
     this.overTimer = 0;
     for (const p of this.crew) p.hide();
     this.hideBanner();
-    this.sfx.gameOver();
-    this.sfx.setIntensity(0);
-    const stage = this.wave ? stageOf(this.level, this.wave.index) : 0;
-    const rank = addScore(this.score, this.level, stage);
+    if (!this.asGuest) {
+      this.show(['sound', 'gameOver']);
+      this.show(['mood', 0]);
+    }
+    const table = this.crew.length > 1 ? 'coop' : 'solo';
+    const rank = addScore(this.score, this.level, this.stage, table);
     const headline =
       rank === 0
         ? `NEW HIGH SCORE!  Level ${this.level}`
@@ -779,12 +884,14 @@ export class Game {
       'GAME OVER',
       `Score ${this.score}\n${headline}\n\n` +
         (this.touch.active ? 'Tap to play again' : 'Click to play again  ·  Esc for title'),
-      `HIGH SCORES\n\n${formatScores(loadScores(), rank)}`,
+      `${table === 'coop' ? 'BEST TOGETHER' : 'HIGH SCORES'}\n\n${formatScores(loadScores(table), rank)}`,
     );
   }
 
   private tick(dt: number): void {
     this.time += dt;
+    const now = performance.now();
+    this.readNews(now);
     const input = this.input;
     const touch = this.touch;
     const pauseKey =
@@ -792,8 +899,10 @@ export class Game {
     // A click, or a tap that didn't land on a stick or button.
     const tap = input.clicked || touch.tapped;
     if (input.clicked || input.anyKeyPressed) this.sfx.unlock();
-    if (input.justPressed('KeyM') || touch.justPressed('mute')) this.sfx.toggleMute();
-    if (input.justPressed('KeyN') || touch.justPressed('music')) this.sfx.toggleMusic();
+    // Letters typed in the lobby are for its room code.
+    const typing = this.state === 'lobby';
+    if ((!typing && input.justPressed('KeyM')) || touch.justPressed('mute')) this.sfx.toggleMute();
+    if ((!typing && input.justPressed('KeyN')) || touch.justPressed('music')) this.sfx.toggleMusic();
 
     switch (this.state) {
       case 'title':
@@ -803,46 +912,44 @@ export class Game {
         }
         this.updateAttract(dt);
         break;
+      case 'lobby':
+        this.updateAttract(dt);
+        break;
       case 'paused':
         if (input.justPressed('KeyQ') || touch.justPressed('quit')) {
-          this.clearEntities();
-          for (const p of this.crew) p.hide();
-          this.wave = null;
-          this.updateHud();
-          this.showTitle();
+          this.toTitle();
         } else if (pauseKey || tap) {
-          this.resume();
+          if (this.asGuest) this.orders.ask = 'resume';
+          else this.resume();
         }
         break;
-      case 'pick': {
-        const id = this.picker.update(dt, this.time, input, touch);
-        if (id) this.choose(id);
+      case 'pick':
+        this.updatePick(dt);
         break;
-      }
       case 'over':
         // Short delay so a held fire button doesn't restart instantly.
         this.overTimer += dt;
-        if (this.overTimer > 0.8 && input.justPressed('Escape')) {
-          this.clearEntities();
-          this.wave = null;
-          this.updateHud();
-          this.showTitle();
+        if (this.overTimer > 0.8 && (input.justPressed('Escape') || touch.justPressed('quit'))) {
+          this.toTitle();
           break;
         }
         if (
           this.overTimer > 0.8 &&
           (tap || input.justPressed('Space') || input.justPressed('Enter'))
         ) {
-          this.start();
+          if (this.asGuest) this.orders.ask = 'again';
+          else this.start();
         }
-        this.updateEnemies(dt);
+        // With a friend the arena stands still, which spares a message a frame.
+        if (!this.link) this.updateEnemies(dt);
         break;
       case 'playing':
         if (pauseKey) {
-          this.pause();
+          this.askPause();
           break;
         }
-        this.updatePlaying(dt);
+        if (this.asGuest) this.updateGuest(this.asGuest, dt, now);
+        else this.updatePlaying(dt, now);
         break;
     }
 
@@ -870,32 +977,15 @@ export class Game {
     this.grid.draw(this.time);
     this.applyShake();
     for (const p of this.crew) p.ship.sync(this.time);
+    this.updateNet(dt, now);
     this.syncTouch();
     input.endFrame();
     touch.endFrame();
   }
 
-  private updatePlaying(dt: number): void {
-    const orders = this.crew.map((p) => ({ p, steering: this.steer(p) }));
-    for (const { p, steering } of orders) this.tryDash(p, steering, dt);
-    this.updateWells(dt);
-    for (const { p, steering } of orders) this.fly(p, steering, dt);
-
-    this.bullets = this.bullets.filter((b) => {
-      const alive = b.update(dt);
-      if (b.hitWall) {
-        this.particles.burst(b.x, b.y, COLORS.bullet, 6, {
-          speed: 250,
-          life: 0.3,
-          // Sparks fly back into the arena; a bounced shot already points there.
-          angle: alive ? Math.atan2(b.vy, b.vx) : Math.atan2(-b.vy, -b.vx),
-          spread: 2.2,
-        });
-      }
-      if (alive) return true;
-      b.gfx.destroy();
-      return false;
-    });
+  private updatePlaying(dt: number, now: number): void {
+    this.updateCrew(dt, now);
+    this.updateBullets(dt);
     this.shots = this.shots.filter((s) => {
       if (s.update(dt)) return true;
       s.gfx.destroy();
@@ -913,7 +1003,6 @@ export class Game {
       s.gfx.destroy();
       return false;
     });
-    this.multPop = Math.max(0, this.multPop - dt * 4);
 
     this.updateWaves(dt);
     this.updateHazards(dt);
@@ -923,13 +1012,53 @@ export class Game {
       shoot: (x, y, vx, vy) => this.addShot(x, y, vx, vy),
       summon: (x, y, kind) => this.spawnEnemy(kind ?? this.summonKind(), x, y),
       sparks: (x, y, color, count) =>
-        this.particles.burst(x, y, color, count, { speed: 420, life: 0.5 }),
+        this.show(['burst', x, y, color, count, { speed: 420, life: 0.5 }]),
       sound: (kind) => this.bossSound(kind),
-      shake: (amount) => this.shake(amount),
+      shake: (amount) => this.show(['shake', amount]),
     });
     this.handleCollisions();
+    this.updateRunHud(dt);
+  }
+
+  private updateRunHud(dt: number): void {
+    this.multPop = Math.max(0, this.multPop - dt * 4);
     if (this.state === 'playing') this.meter.update(dt, this.meterView(), this.time);
     this.updateHud();
+  }
+
+  /** Fly every ship: this browser's by its controls, a friend's by what they send. */
+  private updateCrew(dt: number, now: number): void {
+    const orders = this.crew
+      .filter((p) => !this.isRemote(p))
+      .map((p) => ({ p, steering: this.steer(p) }));
+    for (const { p, steering } of orders) this.tryDash(p, steering, dt);
+    this.updateWells(dt);
+    for (const { p, steering } of orders) this.fly(p, steering, dt);
+    const friend = this.peer?.ship(now);
+    if (!friend) return;
+    const p = this.crew[1];
+    if (friend.dashing && !p.ship.dashed) this.startDash(p);
+    p.ship.follow(friend);
+    p.firing = friend.firing;
+    this.attend(p, dt);
+  }
+
+  private updateBullets(dt: number): void {
+    this.bullets = this.bullets.filter((b) => {
+      const alive = b.update(dt);
+      if (b.hitWall) {
+        this.particles.burst(b.x, b.y, COLORS.bullet, 6, {
+          speed: 250,
+          life: 0.3,
+          // Sparks fly back into the arena; a bounced shot already points there.
+          angle: alive ? Math.atan2(b.vy, b.vx) : Math.atan2(-b.vy, -b.vx),
+          spread: 2.2,
+        });
+      }
+      if (alive) return true;
+      b.gfx.destroy();
+      return false;
+    });
   }
 
   /** This browser's player. */
@@ -963,10 +1092,18 @@ export class Game {
 
   /** Move a ship and its wingmen, and fire its guns and bombs. */
   private fly(p: Pilot, { move, aim, fire, bomb }: Steering, dt: number): void {
-    const { ship, powers } = p;
+    const { ship } = p;
     const charging = ship.dashCharge < 1;
     ship.update(dt, move.x, move.y, aim);
     if (p === this.me && charging && ship.dashCharge >= 1) this.sfx.dashReady();
+    p.firing = fire && !ship.dashing;
+    this.attend(p, dt);
+    if (bomb && p.bombs > 0) this.bomb(p);
+  }
+
+  /** Everything that goes along with a ship: its trail, wingmen, power-ups and guns. */
+  private attend(p: Pilot, dt: number): void {
+    const { ship, powers } = p;
     if (ship.dashed) this.dashTrail(ship);
     else this.shipTrail(p, dt);
     for (const w of p.wingmen) w.update(dt, ship);
@@ -975,11 +1112,10 @@ export class Game {
     powers.rapid = Math.max(0, powers.rapid - dt);
 
     p.fireCooldown -= dt;
-    if (fire && p.fireCooldown <= 0 && !ship.dashing) {
+    if (p.firing && p.fireCooldown <= 0) {
       p.fireCooldown = powers.rapid > 0 ? POWERUP.rapidInterval : BULLET.fireInterval;
       this.fire(p);
     }
-    if (bomb && p.bombs > 0) this.bomb(p);
   }
 
   /** The pilot a shard would fly to: the nearest, allowing for their magnets. */
@@ -1009,14 +1145,311 @@ export class Game {
     t.setButton('bomb', playing, this.me.bombs > 0, this.me.bombs);
     const charge = this.me.ship.dashCharge;
     t.setButton('dash', playing, charge >= 1, charge);
-    t.setButton('quit', this.state === 'paused');
+    t.setButton('quit', this.state === 'paused' || (this.state === 'over' && !!this.link));
     t.draw(this.time);
+  }
+
+  // ---------------------------------------------------------------- co-op
+
+  private get peer(): Peer<GuestInfo, HostInfo> | Peer<HostInfo, GuestInfo> | null {
+    return this.asHost ?? this.asGuest;
+  }
+
+  /** Is this pilot flown from another browser? */
+  private isRemote(p: Pilot): boolean {
+    return !!this.peer && p !== this.me;
+  }
+
+  /** Overall wave count, for the score table. */
+  private get stage(): number {
+    if (this.asGuest) return this.news?.stage ?? 0;
+    return this.wave ? stageOf(this.level, this.wave.index) : 0;
+  }
+
+  /** The lobby panel is about to show, over the title screen's drifting enemies. */
+  private openLobby(): void {
+    this.lobby.offer(false);
+    this.overlay.visible = false;
+    this.state = 'lobby';
+  }
+
+  private connect(link: Link): void {
+    this.openLobby();
+    this.link = link;
+    link.onState = () => {
+      if (link === this.link) this.linkChanged(link);
+    };
+    this.lobby.showConnecting();
+  }
+
+  private linkChanged(link: Link): void {
+    if (link.state === 'together') {
+      this.addFriend();
+      if (link.role === 'guest') {
+        // The run starts with the host's first message.
+        this.asGuest = new Peer(link);
+        this.run = 0;
+        return;
+      }
+      this.asHost = new Peer(link);
+      this.start();
+      // They may still be in another app, sending the code.
+      if (document.hidden) this.pause();
+      this.sendNews();
+      return;
+    }
+    const playing = !!this.peer;
+    if (playing) this.endRun();
+    if (link.state === 'waiting') {
+      this.openLobby();
+      this.lobby.showWaiting(link.code, playing ? 'Your friend left the game.' : '');
+    } else {
+      this.link = null;
+      this.lobby.showStart(link.problem);
+    }
+  }
+
+  /** Go back to the title screen, leaving the friend if there is one. */
+  private toTitle(): void {
+    this.leaveRoom();
+    this.endRun();
+    this.lobby.hide();
+    this.showTitle();
+  }
+
+  private leaveRoom(): void {
+    const { link } = this;
+    this.link = null;
+    link?.close();
+  }
+
+  /** Clear away a run and the friend in it. */
+  private endRun(): void {
+    this.clearEntities();
+    this.asHost = this.asGuest = null;
+    this.news = null;
+    for (const p of this.crew) p.hide();
+    for (const p of this.crew.splice(1)) p.ship.gfx.destroy({ children: true });
+    this.wave = null;
+    this.picker.close();
+    this.hideBanner();
+    this.hud.visible = false;
+    this.netText.text = '';
+    this.sfx.setIntensity(0);
+    this.updateHud();
+  }
+
+  private readNews(now: number): void {
+    for (const info of this.asHost?.read(now) ?? []) this.obey(info);
+    for (const info of this.asGuest?.read(now) ?? []) this.hear(info);
+  }
+
+  /** Host: act on what the guest did. */
+  private obey(info: GuestInfo): void {
+    if (info.run !== this.run) return;
+    const friend = this.crew[1];
+    this.seen.bombs += info.bombs;
+    this.seen.crashes += info.crashes;
+    if (this.state === 'playing' || this.state === 'paused') {
+      const dead = new Set<Enemy>();
+      for (const [id, damage] of info.hits) {
+        const e = this.enemies.find((o) => o.id === id);
+        if (!e) {
+          if (this.boss) this.onBossHit(this.boss.strike(id, damage));
+        } else if (e.active && !dead.has(e) && e.damage(damage)) {
+          dead.add(e);
+          this.killEnemy(e);
+        }
+      }
+      this.bury(dead);
+      if (info.bombs && friend.bombs > 0) this.bomb(friend);
+      if (info.crashes) {
+        const cleared = new Set<Enemy>();
+        if (this.playerHit(friend, cleared)) this.bury(cleared);
+      }
+    }
+    if (info.pick && this.state === 'pick') this.friendPick = info.pick;
+    if (info.ask === 'pause' && this.state === 'playing') this.pause();
+    else if (info.ask === 'resume' && this.state === 'paused') this.resume();
+    else if (info.ask === 'again' && this.state === 'over') this.start();
+  }
+
+  /** Guest: catch up with the host. */
+  private hear(info: HostInfo): void {
+    if (info.run !== this.run) {
+      this.run = info.run;
+      this.orders = noNews(info.run);
+      this.spent = { bombs: 0, crashes: 0 };
+      this.begin();
+    }
+    this.news = info;
+    this.score = info.score;
+    this.lives = info.lives;
+    this.level = info.level;
+    this.meter.boss = bossSpec(info.level);
+    [this.multiplier.value, this.multiplier.shards] = info.multiplier;
+    FIELD.follow(info.walls);
+    this.syncPilot(this.crew[1], info.host);
+    this.syncPilot(this.me, info.guest);
+    // The host may not know yet about the latest of these.
+    this.me.bombs -= this.spent.bombs - info.seen.bombs;
+    this.me.ship.shield &&= this.spent.crashes === info.seen.crashes;
+    for (const e of info.effects) {
+      if (e[0] !== 'boom' || !this.mirror.knew(e[1])) this.play(e);
+    }
+    if (info.state === this.state) return;
+    if (info.state === 'paused') this.pause();
+    else if (info.state === 'pick') this.openPicker();
+    else if (info.state === 'over') this.gameOver();
+    else if (this.state === 'pick') this.closePicker();
+    else this.resume();
+  }
+
+  private syncPilot(p: Pilot, s: PilotState): void {
+    p.bombs = s.bombs;
+    p.ship.shield = s.shield;
+    p.powers = { ...s.powers };
+    p.upgrades.held = s.upgrades;
+    this.syncUpgrades(p);
+  }
+
+  /** Guest: fly our own ship among copies of everything the host moves. */
+  private updateGuest(peer: Peer<HostInfo, GuestInfo>, dt: number, now: number): void {
+    const moment = peer.moment(now);
+    if (!moment) return;
+    const sprites = spritesAt(moment);
+    this.mirror.update(sprites, beamsAt(moment), this.time);
+    for (const s of sprites) {
+      if (SPRITE_KINDS[s.kind]?.type !== 'well') continue;
+      const known = this.wells.find((w) => w.id === s.id);
+      if (known && !s.active) known.close();
+      if (known || !s.active) continue;
+      const w = new GravityWell(s.x, s.y, s.id);
+      this.wells.push(w);
+      this.pickupLayer.addChild(w.gfx);
+    }
+    this.updateCrew(dt, now);
+    this.updateBullets(dt);
+    this.guestCollisions();
+    this.updateRunHud(dt);
+  }
+
+  private guestCollisions(): void {
+    const { mirror, me } = this;
+    const { ship, dashHits } = me;
+    const spent = new Set<Bullet>();
+    for (const b of this.bullets) {
+      const part = partHit(mirror.parts, b, b.radius);
+      if (part) {
+        spent.add(b);
+        this.bossSpark(b);
+        if (!b.ghost && !part.shape.stops) this.orders.hits.push([part.id, 1]);
+        continue;
+      }
+      for (const e of mirror.enemies) {
+        if (!e.active || b.struck.has(e) || !circlesHit(b, b.radius, e, e.radius)) continue;
+        b.struck.add(e);
+        if (!b.ghost) this.hitCopy(e, 1);
+        if (b.pierce-- <= 0) {
+          spent.add(b);
+          break;
+        }
+      }
+    }
+    this.dropSpent(spent);
+
+    if (ship.dashed) {
+      for (const p of mirror.parts) {
+        if (p.shape.stops || dashHits.has(p)) continue;
+        if (!pathHit(ship.from, ship, DASH.radius, p, p.radius)) continue;
+        dashHits.add(p);
+        this.orders.hits.push([p.id, DASH.bossDamage]);
+        this.shake(0.2);
+      }
+      for (const e of mirror.enemies) {
+        if (e.active && pathHit(ship.from, ship, DASH.radius, e, e.radius)) this.hitCopy(e, e.hp);
+      }
+    }
+
+    const dangers: Dangers = {
+      enemies: mirror.enemies.filter((e) => e.active),
+      shots: mirror.shots,
+      parts: mirror.parts.map((p) => ({ x: p.x, y: p.y, r: p.shape.contact })),
+      beams: mirror.beams,
+    };
+    if (ship.safe || !this.touchesDanger(ship, dangers)) return;
+    this.breakShip(me);
+    this.spent.crashes += 1;
+    this.orders.crashes += 1;
+  }
+
+  /** Guest: damage an enemy here, and let the host know. */
+  private hitCopy(e: Copy, damage: number): void {
+    e.hp -= damage;
+    this.orders.hits.push([e.id, damage]);
+    if (e.hp <= 0) this.destroyCopy(e, false);
+  }
+
+  private destroyCopy(e: Copy, quiet: boolean): void {
+    this.play(['boom', e.id, e.x, e.y, e.kind.color, quiet]);
+    this.mirror.destroy(e);
+  }
+
+  /** Send news when it's due, and show how the connection is doing. */
+  private updateNet(dt: number, now: number): void {
+    const { peer } = this;
+    if (!peer) return;
+    const away = peer.silence(now) > AWAY;
+    this.netText.text = away
+      ? 'Your friend is away'
+      : peer.lag === null
+        ? ''
+        : `${Math.round(peer.lag)} ms`;
+    this.netText.alpha = away ? 1 : 0.5;
+    if (away) this.crew[1].ship.gfx.alpha = 0.3;
+    const news = this.asHost ? this.effects.length > 0 : isNews(this.orders);
+    const busy = this.state === 'playing' || this.state !== this.sentState || news;
+    if (peer.due(dt, busy)) this.sendNews();
+  }
+
+  private sendNews(): void {
+    const { state, me } = this;
+    this.sentState = state;
+    const { x, y, vx, vy, angle, dashed, invuln } = me.ship;
+    const ship = { x, y, vx, vy, angle, dashing: dashed, firing: me.firing, safe: invuln > 0 };
+    if (this.asGuest) {
+      this.asGuest.send(ship, this.orders);
+      this.orders = noNews(this.run);
+      return;
+    }
+    if (!this.asHost || state === 'title' || state === 'lobby') return;
+    const info: HostInfo = {
+      run: this.run,
+      state,
+      score: this.score,
+      lives: this.lives,
+      multiplier: [this.multiplier.value, this.multiplier.shards],
+      level: this.level,
+      stage: this.stage,
+      label: this.levelLabel(),
+      meter: this.meterView(),
+      walls: FIELD.plan,
+      beams: this.boss?.beams ?? [],
+      host: pilotState(me),
+      guest: pilotState(this.crew[1]),
+      seen: this.seen,
+      effects: this.effects,
+    };
+    const { wells, shots, shards, pickups, enemies, boss } = this;
+    const parts = boss?.standing ?? [];
+    this.asHost.send(ship, info, spritesOf({ wells, shots, shards, pickups, enemies, parts }));
+    this.effects = [];
   }
 
   // ---------------------------------------------------------------- waves
 
   private startWave(): void {
-    const wave = planWave(this.level, this.nextIndex);
+    const wave = planWave(this.level, this.nextIndex, this.crew.length > 1 ? CREW.waveScale : 1);
     this.wave = wave;
     this.waveDone = false;
     this.waveKills = 0;
@@ -1030,12 +1463,13 @@ export class Game {
     this.meter.boss = bossSpec(this.level);
     for (const p of this.crew) if (p.upgrades.level('autoShield')) p.ship.shield = true;
     if (wave.boss) {
-      this.showBanner('WARNING: BOSS', 0xff2d6f, bossName(this.level), true);
-      this.sfx.gameOver();
+      this.show(['banner', 'WARNING: BOSS', 0xff2d6f, bossName(this.level), true]);
+      this.show(['sound', 'gameOver']);
     } else if (wave.index === 1) {
-      this.showBanner(`LEVEL ${this.level}`, COLORS.player, levelSpec(this.level).name, true);
+      const { name } = levelSpec(this.level);
+      this.show(['banner', `LEVEL ${this.level}`, COLORS.player, name, true]);
     } else {
-      this.showBanner(`WAVE ${wave.index}`, COLORS.text, `LEVEL ${this.level}`);
+      this.show(['banner', `WAVE ${wave.index}`, COLORS.text, `LEVEL ${this.level}`, false]);
     }
   }
 
@@ -1087,7 +1521,9 @@ export class Game {
     this.hideBanner();
     this.hud.visible = false;
     for (const p of this.crew) p.dashBuffer = 0;
-    this.sfx.setIntensity(0);
+    if (!this.asGuest) this.show(['mood', 0]);
+    this.picked = this.friendPick = null;
+    this.pickTimer = CREW.pickTime;
     const { upgrades } = this.me;
     const ids = upgrades.offer();
     this.picker.open(ids.map((id) => ({ id, level: upgrades.level(id) + 1 })));
@@ -1102,20 +1538,50 @@ export class Game {
     this.picker.layout(w, h, safe, this.touch.active);
   }
 
-  /** Take an upgrade and carry on, into the next level if this one is done. */
-  private choose(id: UpgradeId): void {
-    this.picker.close();
-    this.hud.visible = true;
-    this.state = 'playing';
-    this.applyUpgrade(this.me, id);
-    this.sfx.upgrade();
-    this.sfx.setIntensity(this.boss ? 2 : 1);
+  /** Read this player's pick, and with a friend wait for both until time runs out. */
+  private updatePick(dt: number): void {
+    if (!this.picked) {
+      this.picked = this.picker.update(dt, this.time, this.input, this.touch);
+      if (this.picked) {
+        this.sfx.upgrade();
+        if (this.asGuest) this.orders.pick = this.picked;
+        if (this.peer) {
+          this.picker.wait();
+          this.layoutPicker();
+        }
+      }
+    }
+    if (this.peer) {
+      this.pickTimer = Math.max(0, this.pickTimer - dt);
+      this.picker.countDown(Math.ceil(this.pickTimer));
+    }
+    if (this.asGuest) return;
+    const waiting = !this.picked || (this.asHost && !this.friendPick);
+    if (!waiting || (this.asHost && this.pickTimer <= 0)) this.finishPick();
+  }
+
+  /** Hand out the upgrades and carry on, into the next level if this one is done. */
+  private finishPick(): void {
+    this.closePicker();
+    // Whoever ran out of time gets one at random.
+    this.applyUpgrade(this.me, this.picked ?? this.me.upgrades.offer()[0]);
+    if (this.asHost) {
+      const friend = this.crew[1];
+      this.applyUpgrade(friend, this.friendPick ?? friend.upgrades.offer()[0]);
+    }
+    this.show(['mood', this.boss ? 2 : 1]);
     if (this.cleared && this.clearTimer <= 0) {
       this.level += 1;
       this.nextIndex = 1;
       this.startWave();
     }
     this.updateHud();
+  }
+
+  private closePicker(): void {
+    this.picker.close();
+    this.hud.visible = true;
+    this.state = 'playing';
   }
 
   private applyUpgrade(p: Pilot, id: UpgradeId): void {
@@ -1143,13 +1609,9 @@ export class Game {
     const bonus = LEVELS.bonus * this.level;
     this.score += bonus;
     for (const p of this.crew) p.addBomb();
-    this.showBanner(
-      `LEVEL ${this.level} CLEAR`,
-      COLORS.player,
-      `BONUS +${bonus}  ·  +1 ✦`,
-      true,
-    );
-    this.sfx.start();
+    const reward = `BONUS +${bonus}  ·  +1 ✦`;
+    this.show(['banner', `LEVEL ${this.level} CLEAR`, COLORS.player, reward, true]);
+    this.show(['sound', 'start']);
   }
 
   private spawnGroup(g: SpawnGroup): void {
@@ -1158,7 +1620,7 @@ export class Game {
       const e = this.spawnEnemy(g.kind, p.x, p.y);
       if (e) e.tally = true;
     }
-    this.sfx.spawn();
+    this.show(['sound', 'spawn']);
   }
 
   private formation(g: SpawnGroup): Vec[] {
@@ -1263,16 +1725,19 @@ export class Game {
   }
 
   private spawnBoss(): void {
-    this.boss = createBoss(this.level);
-    this.sfx.setIntensity(2);
+    this.boss = createBoss(this.level, this.crew.length > 1 ? CREW.bossScale : 1);
     this.enemyLayer.addChild(this.boss.gfx);
-    this.shake(0.4);
+    this.show(['mood', 2]);
+    this.show(['shake', 0.4]);
   }
 
   private bossSound(kind: BossSound): void {
-    if (kind === 'charge') this.sfx.bossCharge();
-    else if (kind === 'laser') this.sfx.bossLaser();
-    else this.sfx.explode(true);
+    const names: Record<BossSound, SoundName> = {
+      charge: 'bossCharge',
+      laser: 'bossLaser',
+      slam: 'explode',
+    };
+    this.show(['sound', names[kind], 1]);
   }
 
   private updateEnemies(dt: number): void {
@@ -1304,7 +1769,7 @@ export class Game {
     const w = new GravityWell(at.x, at.y);
     this.wells.push(w);
     this.pickupLayer.addChild(w.gfx);
-    this.sfx.well();
+    this.show(['sound', 'well']);
     this.introduce('GRAVITY WELL');
   }
 
@@ -1322,7 +1787,7 @@ export class Game {
     const all = this.level > AUTHORED_LEVELS && !this.wave?.wells;
     const shapes = all ? [{ ...side, ...top }] : [side, top];
     FIELD.close(shapes[Math.floor(Math.random() * shapes.length)], WALLS.warnTime);
-    this.sfx.alarm();
+    this.show(['sound', 'alarm']);
     this.introduce('WALLS CLOSING');
   }
 
@@ -1331,7 +1796,7 @@ export class Game {
     if (this.introduced.has(name)) return;
     this.introduced.add(name);
     // Small text only, so it doesn't hide what it names.
-    this.showBanner('', COLORS.text, name);
+    this.show(['banner', '', COLORS.text, name, false]);
   }
 
   /** Put an end to every hazard, as when a wave is over. */
@@ -1416,13 +1881,15 @@ export class Game {
   }
 
   /** Add one of a player's shots, with their upgrades. */
-  private addBullet({ ship, upgrades }: Pilot, x: number, y: number, angle: number): void {
+  private addBullet(pilot: Pilot, x: number, y: number, angle: number): void {
+    const { ship, upgrades } = pilot;
     const b = new Bullet(
       x,
       y,
       Math.cos(angle) * BULLET.speed + ship.vx * 0.3,
       Math.sin(angle) * BULLET.speed + ship.vy * 0.3,
     );
+    b.ghost = this.isRemote(pilot);
     b.bounces = upgrades.level('ricochet');
     b.pierce = upgrades.level('piercer');
     this.bullets.push(b);
@@ -1459,11 +1926,9 @@ export class Game {
       if (!this.ships.some((p) => pathHit(p.from, p, p.radius, s, s.radius))) return true;
       s.gfx.destroy();
       if (this.multiplier.add()) {
-        this.multPop = 1;
-        this.popMultiplier(COLORS.shard);
-        this.sfx.multiplierUp();
+        this.show(['multiplier', this.multiplier.value, true]);
       } else {
-        this.sfx.shard(this.multiplier.progress);
+        this.show(['sound', 'shard', this.multiplier.progress]);
       }
       return false;
     });
@@ -1473,12 +1938,16 @@ export class Game {
   private resetMultiplier(): void {
     const had = this.multiplier.value > 1;
     this.multiplier.reset();
-    if (had) this.popMultiplier(0xff4d4d);
+    if (had) this.show(['multiplier', 1, false]);
   }
 
-  private popMultiplier(color: number): void {
-    this.multPopup.text = `×${this.multiplier.value}`;
-    this.multPopup.tint = color;
+  private popMultiplier(value: number, up: boolean): void {
+    if (up) {
+      this.multPop = 1;
+      this.sfx.multiplierUp();
+    }
+    this.multPopup.text = `×${value}`;
+    this.multPopup.tint = up ? COLORS.shard : 0xff4d4d;
     this.multPopupTimer = 0.9;
   }
 
@@ -1505,7 +1974,24 @@ export class Game {
   /** Clear the screen: every enemy and enemy shot, plus heavy boss damage. */
   private bomb(pilot: Pilot): void {
     pilot.bombs -= 1;
-    const p = pilot.ship;
+    const { x, y } = pilot.ship;
+    this.tell(
+      pilot,
+      ['burst', x, y, 0xffffff, 120, { speed: 1100, life: 1, length: 1.6 }],
+      ['push', x, y, 900, 1600],
+      ['shake', 0.7],
+      ['flash', 0.6],
+      ['sound', 'explode', 1],
+    );
+    for (const w of this.wells) w.close();
+    if (this.asGuest) {
+      // The host does the rest, but here everything goes at once.
+      this.spent.bombs += 1;
+      this.orders.bombs += 1;
+      for (const e of this.mirror.enemies) this.destroyCopy(e, true);
+      for (const s of this.mirror.shots) this.mirror.destroy(s);
+      return;
+    }
     for (const e of this.enemies) {
       if (e.active) {
         this.addPoints(e.score);
@@ -1518,15 +2004,9 @@ export class Game {
     this.enemies = [];
     for (const s of this.shots) s.gfx.destroy();
     this.shots = [];
-    for (const w of this.wells) w.close();
     if (this.boss) {
       for (const hit of this.boss.bomb(BOMB.bossDamage)) this.onBossHit(hit);
     }
-    this.particles.burst(p.x, p.y, 0xffffff, 120, { speed: 1100, life: 1, length: 1.6 });
-    this.grid.impulse(p.x, p.y, 900, 1600);
-    this.shake(0.7);
-    this.flashAlpha = 0.6;
-    this.sfx.explode(true);
   }
 
   private startDash({ ship: p, dashHits }: Pilot): void {
@@ -1601,24 +2081,65 @@ export class Game {
   }
 
   private explodeEnemy(e: Enemy, quiet = false): void {
-    this.particles.burst(e.x, e.y, e.color, quiet ? 16 : FX.enemyBurst, { speed: 480, life: 0.8 });
+    this.show(['boom', e.id, e.x, e.y, e.color, quiet]);
+  }
+
+  private boom(x: number, y: number, color: number, quiet: boolean): void {
+    this.particles.burst(x, y, color, quiet ? 16 : FX.enemyBurst, { speed: 480, life: 0.8 });
     if (quiet) return;
-    this.particles.burst(e.x, e.y, 0xffffff, 8, { speed: 300, life: 0.3 });
-    this.grid.impulse(e.x, e.y, 140, 500);
+    this.particles.burst(x, y, 0xffffff, 8, { speed: 300, life: 0.3 });
+    this.grid.impulse(x, y, 140, 500);
     this.shake(0.18);
     this.sfx.explode();
   }
 
-  private explodePlayer(p: Player): void {
-    this.particles.burst(p.x, p.y, p.color, FX.playerBurst, {
-      speed: 800,
-      life: 1.4,
-      length: 1.4,
-    });
-    this.particles.burst(p.x, p.y, 0xffffff, 40, { speed: 500, life: 0.6 });
-    this.grid.impulse(p.x, p.y, 380, 1400);
+  private crash(x: number, y: number, color: number): void {
+    this.particles.burst(x, y, color, FX.playerBurst, { speed: 800, life: 1.4, length: 1.4 });
+    this.particles.burst(x, y, 0xffffff, 40, { speed: 500, life: 0.6 });
+    this.grid.impulse(x, y, 380, 1400);
     this.shake(0.9);
     this.sfx.explode(true);
+  }
+
+  /** Show or play something for this player only. */
+  private play(e: Effect): void {
+    switch (e[0]) {
+      case 'burst':
+        return this.particles.burst(e[1], e[2], e[3], e[4], e[5]);
+      case 'push':
+        return this.grid.impulse(e[1], e[2], e[3], e[4]);
+      case 'shake':
+        return this.shake(e[1]);
+      case 'flash':
+        this.flashAlpha = e[1];
+        return;
+      case 'sound':
+        return playSound(this.sfx, e[1], e[2]);
+      case 'mood':
+        return this.sfx.setIntensity(e[1]);
+      case 'banner':
+        return this.showBanner(e[1], e[2], e[3], e[4]);
+      case 'boom':
+        return this.boom(e[2], e[3], e[4], e[5]);
+      case 'crash':
+        return this.crash(e[1], e[2], e[3]);
+      case 'multiplier':
+        return this.popMultiplier(e[1], e[2]);
+    }
+  }
+
+  /** Show or play something for both players. */
+  private show(e: Effect): void {
+    this.play(e);
+    if (this.asHost) this.effects.push(e);
+  }
+
+  /** Effects of something a pilot did. A friend has already seen their own. */
+  private tell(p: Pilot, ...effects: Effect[]): void {
+    for (const e of effects) {
+      if (this.isRemote(p)) this.play(e);
+      else this.show(e);
+    }
   }
 
   /** Score, effects, drops and splits for a destroyed enemy. */
@@ -1641,29 +2162,29 @@ export class Game {
     this.addPoints(d.score);
     this.dropShards(d.x, d.y, d.final ? SHARD.bossFinal : SHARD.bossPart);
     if (!d.final) {
-      this.particles.burst(d.x, d.y, d.color, 50, { speed: 520, life: 0.9 });
-      this.grid.impulse(d.x, d.y, 180, 700);
-      this.shake(0.3);
-      this.sfx.explode();
+      this.show(['burst', d.x, d.y, d.color, 50, { speed: 520, life: 0.9 }]);
+      this.show(['push', d.x, d.y, 180, 700]);
+      this.show(['shake', 0.3]);
+      this.show(['sound', 'explode']);
       return;
     }
     // Boss defeated.
-    this.particles.burst(d.x, d.y, d.color, 300, { speed: 1000, life: 1.8, length: 1.6 });
-    this.particles.burst(d.x, d.y, 0xffffff, 80, { speed: 700, life: 1 });
-    this.grid.impulse(d.x, d.y, 700, 2000);
-    this.shake(1);
-    this.flashAlpha = 0.5;
-    this.sfx.explode(true);
+    this.show(['burst', d.x, d.y, d.color, 300, { speed: 1000, life: 1.8, length: 1.6 }]);
+    this.show(['burst', d.x, d.y, 0xffffff, 80, { speed: 700, life: 1 }]);
+    this.show(['push', d.x, d.y, 700, 2000]);
+    this.show(['shake', 1]);
+    this.show(['flash', 0.5]);
+    this.show(['sound', 'explode', 1]);
     this.boss?.gfx.destroy({ children: true });
     this.boss = null;
     FIELD.open();
-    this.sfx.setIntensity(1);
+    this.show(['mood', 1]);
     for (const s of this.shots) s.gfx.destroy();
     this.shots = [];
     // Its minions go down with it, so the level ends on the boss.
     this.clearEnemies();
     this.lives += 1;
-    this.showBanner('BOSS DESTROYED', COLORS.player, '+1 ▲', true);
+    this.show(['banner', 'BOSS DESTROYED', COLORS.player, '+1 ▲', true]);
     this.addPickup(PowerUp.random(d.x - 40, d.y));
     this.addPickup(PowerUp.random(d.x + 40, d.y));
   }
@@ -1683,28 +2204,30 @@ export class Game {
         p.addBomb();
         break;
     }
-    this.showBanner(POWER_LABELS[kind], POWER_COLORS[kind]);
-    this.sfx.start();
+    // Only for whoever picked it up.
+    const news: Effect[] = [
+      ['banner', POWER_LABELS[kind], POWER_COLORS[kind], '', false],
+      ['sound', 'start'],
+    ];
+    if (this.isRemote(p)) this.effects.push(...news);
+    else for (const e of news) this.play(e);
   }
 
   private handleCollisions(): void {
     const dead = new Set<Enemy>();
     const spent = new Set<Bullet>();
     for (const b of this.bullets) {
-      if (this.boss) {
-        const hit = this.boss.hitTest(b, b.radius);
-        if (hit.hit) {
-          spent.add(b);
-          this.particles.burst(b.x, b.y, 0xffffff, 3, { speed: 200, life: 0.2 });
-          this.onBossHit(hit);
-          continue;
-        }
+      if (this.boss && partHit(this.boss.standing, b, b.radius)) {
+        spent.add(b);
+        this.bossSpark(b);
+        if (!b.ghost) this.onBossHit(this.boss.hitTest(b, b.radius));
+        continue;
       }
       for (const e of this.enemies) {
         if (!e.active || dead.has(e) || b.struck.has(e)) continue;
         if (circlesHit(b, b.radius, e, e.radius)) {
           b.struck.add(e);
-          if (e.damage()) {
+          if (!b.ghost && e.damage()) {
             dead.add(e);
             this.killEnemy(e);
           }
@@ -1719,7 +2242,7 @@ export class Game {
 
     for (const pilot of this.crew) {
       const p = pilot.ship;
-      if (p.dashed) this.dashThrough(pilot, dead);
+      if (p.dashed && !this.isRemote(pilot)) this.dashThrough(pilot, dead);
       for (const pu of this.pickups) {
         if (pu.life > 0 && pathHit(p.from, p, p.radius * 1.5, pu, pu.radius)) {
           pu.life = 0;
@@ -1730,64 +2253,96 @@ export class Game {
 
     this.collectShards();
 
-    for (const p of this.ships) {
-      if (!p.safe && this.touchesDanger(p, dead) && !this.playerHit(p, dead)) return;
+    const dangers: Dangers = {
+      enemies: this.enemies.filter((e) => e.active && !dead.has(e)),
+      shots: this.shots,
+      parts: this.boss?.hazards() ?? [],
+      beams: this.boss?.beams ?? [],
+    };
+    for (const pilot of this.crew) {
+      // A friend's own browser says when they are hit.
+      if (this.isRemote(pilot) || pilot.ship.safe) continue;
+      if (this.touchesDanger(pilot.ship, dangers) && !this.playerHit(pilot, dead)) return;
     }
+    this.bury(dead);
+    this.dropSpent(spent);
+  }
 
-    if (dead.size) {
-      this.enemies = this.enemies.filter((e) => {
-        if (!dead.has(e)) return true;
-        e.gfx.destroy();
-        return false;
-      });
-    }
-    if (spent.size) {
-      this.bullets = this.bullets.filter((b) => {
-        if (!spent.has(b)) return true;
-        b.gfx.destroy();
-        return false;
-      });
-    }
+  private bossSpark({ x, y }: Vec): void {
+    this.particles.burst(x, y, 0xffffff, 3, { speed: 200, life: 0.2 });
+  }
+
+  private bury(dead: Set<Enemy>): void {
+    if (!dead.size) return;
+    this.enemies = this.enemies.filter((e) => {
+      if (!dead.has(e)) return true;
+      e.gfx.destroy();
+      return false;
+    });
+  }
+
+  private dropSpent(spent: Set<Bullet>): void {
+    if (!spent.size) return;
+    this.bullets = this.bullets.filter((b) => {
+      if (!spent.has(b)) return true;
+      b.gfx.destroy();
+      return false;
+    });
   }
 
   /** Is a ship touching anything that would destroy it? */
-  private touchesDanger(p: Player, dead: Set<Enemy>): boolean {
+  private touchesDanger(p: Player, { enemies, shots, parts, beams }: Dangers): boolean {
     const r = p.radius * 0.8;
     return (
-      this.enemies.some((e) => e.active && !dead.has(e) && circlesHit(p, r, e, e.radius * 0.85)) ||
-      this.shots.some((s) => circlesHit(p, r, s, s.radius * 0.8)) ||
-      !!this.boss?.hazards().some((part) => circlesHit(p, r, part, part.r)) ||
-      !!this.boss?.beams.some((b) => b.live && beamHits(b, p, r)) ||
+      enemies.some((e) => circlesHit(p, r, e, e.radius * 0.85)) ||
+      shots.some((s) => circlesHit(p, r, s, s.radius * 0.8)) ||
+      parts.some((part) => circlesHit(p, r, part, part.r)) ||
+      beams.some((b) => b.live && beamHits(b, p, r)) ||
       this.wells.some((w) => w.swallows(p, r * 0.5))
     );
   }
 
-  /** Returns false if the game ended. */
-  private playerHit(p: Player, dead: Set<Enemy>): boolean {
-    if (p.shield) {
-      p.shield = false;
-      p.invuln = 1.2;
-      this.particles.burst(p.x, p.y, COLORS.shield, 60, { speed: 500, life: 0.6 });
-      this.grid.impulse(p.x, p.y, 220, 800);
-      this.shake(0.4);
-      this.sfx.explode();
+  /** The hit itself. Returns true if a shield took it. */
+  private breakShip(pilot: Pilot): boolean {
+    const p = pilot.ship;
+    const { x, y } = p;
+    const shielded = p.shield;
+    p.shield = false;
+    p.invuln = shielded ? 1.2 : PLAYER.invulnTime;
+    if (shielded) {
+      this.tell(
+        pilot,
+        ['burst', x, y, COLORS.shield, 60, { speed: 500, life: 0.6 }],
+        ['push', x, y, 220, 800],
+        ['shake', 0.4],
+        ['sound', 'explode'],
+      );
     } else {
+      this.play(['crash', x, y, p.color]);
+      // On the friend's screen this ship has the friend's color.
+      if (this.asHost && !this.isRemote(pilot)) this.effects.push(['crash', x, y, COLORS.friend]);
+    }
+    return shielded;
+  }
+
+  /** Returns false if the game ended. */
+  private playerHit(pilot: Pilot, dead: Set<Enemy>): boolean {
+    const p = pilot.ship;
+    if (!this.breakShip(pilot)) {
       this.lives -= 1;
       this.resetMultiplier();
-      this.explodePlayer(p);
       if (this.lives <= 0) {
         this.updateHud();
         this.gameOver();
         return false;
       }
-      p.invuln = PLAYER.invulnTime;
     }
     // Clear the area around the ship so the player gets a fair restart.
     for (const e of this.enemies) {
       if (dead.has(e) || dist2(e, p) >= PLAYER.clearRadius ** 2) continue;
       dead.add(e);
       this.tally(e);
-      this.particles.burst(e.x, e.y, e.color, 20, { speed: 380, life: 0.6 });
+      this.show(['burst', e.x, e.y, e.color, 20, { speed: 380, life: 0.6 }]);
     }
     this.shots = this.shots.filter((s) => {
       if (dist2(s, p) >= PLAYER.clearRadius ** 2) return true;
@@ -1796,12 +2351,6 @@ export class Game {
     });
     return true;
   }
-}
-
-/** Does a boss's laser touch a circle? */
-function beamHits(b: Beam, c: Vec, r: number): boolean {
-  const end = { x: b.x + Math.cos(b.angle) * b.length, y: b.y + Math.sin(b.angle) * b.length };
-  return pathHit(b, end, b.width / 2, c, r);
 }
 
 /**

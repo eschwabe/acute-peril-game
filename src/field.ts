@@ -9,6 +9,9 @@ export interface Insets {
   bottom: number;
 }
 
+/** Insets in the order of `Insets`, then the seconds before the walls move. */
+export type WallPlan = [left: number, top: number, right: number, bottom: number, warn: number];
+
 const OPEN: Insets = { left: 0, top: 0, right: 0, bottom: 0 };
 const SIDES = ['left', 'top', 'right', 'bottom'] as const;
 /** Wall speed in arena units per second; well below the ship's own speed. */
@@ -60,6 +63,18 @@ class Field {
   open(): void {
     this.target = { ...OPEN };
     this.warn = 0;
+  }
+
+  /** Where the walls are headed, and the warning time left. */
+  get plan(): WallPlan {
+    const { left, top, right, bottom } = this.target;
+    return [left, top, right, bottom, Math.max(0, this.warn)];
+  }
+
+  /** Head for the same place as another player's walls. */
+  follow([left, top, right, bottom, warn]: WallPlan): void {
+    this.target = { left, top, right, bottom };
+    this.warn = warn;
   }
 
   /** Put the walls back at once, for a new run. */

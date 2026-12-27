@@ -15,12 +15,14 @@ export function levelOf(e: ScoreEntry): number {
   return typeof e.wave === 'number' ? Math.max(1, Math.ceil(e.wave / 5)) : 1;
 }
 
-const KEY = 'acute-peril.scores.v1';
+/** Playing alone and with a friend each have their own table. */
+const KEYS = { solo: 'acute-peril.scores.v1', coop: 'acute-peril.scores.coop.v1' };
+export type ScoreTable = keyof typeof KEYS;
 const MAX = 5;
 
-export function loadScores(): ScoreEntry[] {
+export function loadScores(table: ScoreTable = 'solo'): ScoreEntry[] {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = localStorage.getItem(KEYS[table]);
     const list = raw ? (JSON.parse(raw) as ScoreEntry[]) : [];
     return Array.isArray(list)
       ? list.filter((e) => typeof e?.score === 'number').slice(0, MAX)
@@ -31,9 +33,14 @@ export function loadScores(): ScoreEntry[] {
 }
 
 /** Record a finished run. Returns its rank (0 = best), or -1 if it didn't place. */
-export function addScore(score: number, level: number, wave: number): number {
+export function addScore(
+  score: number,
+  level: number,
+  wave: number,
+  table: ScoreTable = 'solo',
+): number {
   if (score <= 0) return -1;
-  const list = loadScores();
+  const list = loadScores(table);
   const d = new Date();
   const pad = (n: number) => n.toString().padStart(2, '0');
   const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -43,7 +50,7 @@ export function addScore(score: number, level: number, wave: number): number {
   const rank = list.indexOf(entry);
   if (rank >= MAX) return -1;
   try {
-    localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)));
+    localStorage.setItem(KEYS[table], JSON.stringify(list.slice(0, MAX)));
   } catch {
     // Ignore: scores just won't persist.
   }
