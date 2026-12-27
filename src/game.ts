@@ -404,6 +404,8 @@ export class Game {
         killAll: () => this.clearEnemies(),
         spawn: (kind: EnemyKind, x: number, y: number) => !!this.spawnEnemy(kind, x, y, 0),
         givePower: (kind: PowerKind) => this.collect(this.me, kind),
+        /** Leave a power-up in the arena. */
+        drop: (kind: PowerKind, x: number, y: number) => this.addPickup(new PowerUp(kind, x, y)),
         /** Open the upgrade screen now, starting a run if there isn't one. */
         pick: () => {
           if (this.state === 'title' || this.state === 'over') this.start();
@@ -481,6 +483,7 @@ export class Game {
           multiplier: this.multiplier.value,
           multiplierProgress: this.multiplier.progress,
           shards: this.shards.map((s) => ({ x: s.x, y: s.y })),
+          pickups: this.pickups.map((p) => ({ kind: p.kind, x: p.x, y: p.y })),
           player: { x: this.me.ship.x, y: this.me.ship.y },
           crew: this.crew.map(({ ship, bombs, powers, upgrades, wingmen }) => ({
             x: ship.x,

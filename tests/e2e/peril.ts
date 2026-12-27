@@ -9,6 +9,9 @@ export interface Info {
   clearing: boolean;
   enemies: number;
   score: number;
+  multiplier: number;
+  shards: { x: number; y: number }[];
+  pickups: { kind: string; x: number; y: number }[];
   player: { x: number; y: number };
   /** Every ship in the run, this browser's first. */
   crew: {
@@ -37,6 +40,9 @@ interface Peril {
   info(): Info;
   killAll(): void;
   spawn(kind: string, x: number, y: number): boolean;
+  /** Leave a power-up in the arena. */
+  drop(kind: string, x: number, y: number): void;
+  upgrade(id: string): void;
   hurtBoss(damage: number): boolean;
   /** Start a run with a second ship, which `steer` flies. */
   startWithFriend(): void;
