@@ -3,7 +3,7 @@ import { ARENA, BULLET, COLORS, DASH, PLAYER, SHOT, UPGRADE } from './config';
 import { FIELD } from './field';
 import { nextId } from './ids';
 import type { Vec } from './math';
-import type { ShipState } from './net/frame';
+import type { ShipState } from '../net/frame';
 
 const SHAPE_STROKE = 3;
 

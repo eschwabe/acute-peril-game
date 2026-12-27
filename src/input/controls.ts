@@ -1,6 +1,6 @@
 import type { Container } from 'pixi.js';
 import type { Input } from './input';
-import type { Vec } from './math';
+import type { Vec } from '../game/math';
 import type { TouchControls } from './touch';
 
 /** Turn a direction on screen into one in the arena, which may be on its side. */

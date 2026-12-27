@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { LEVELS } from '../../src/config';
-import { AUTHORED_LEVELS, fromStage, levelSpec, planWave, stageOf } from '../../src/waves';
+import { LEVELS } from '../../src/game/config';
+import { AUTHORED_LEVELS, fromStage, levelSpec, planWave, stageOf } from '../../src/game/waves';
 
 const levels = Array.from({ length: AUTHORED_LEVELS + 3 }, (_, i) => i + 1);
 const waves = Array.from({ length: LEVELS.waves }, (_, i) => i + 1);

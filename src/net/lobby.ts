@@ -1,4 +1,4 @@
-import { CODE_LENGTH, parseCode } from './net/protocol';
+import { CODE_LENGTH, parseCode } from './protocol';
 
 const CSS = `
 .lobby {

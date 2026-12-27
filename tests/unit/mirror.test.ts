@@ -1,9 +1,9 @@
 import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
-import { createBoss, partHit } from '../../src/bosses';
-import { Enemy, ENEMIES, type EnemyKind } from '../../src/enemies';
-import { Mirror } from '../../src/mirror';
-import { SPRITE_KINDS, spritesOf, type Scene } from '../../src/sprites';
+import { createBoss, partHit } from '../../src/game/bosses';
+import { Enemy, ENEMIES, type EnemyKind } from '../../src/game/enemies';
+import { Mirror } from '../../src/net/mirror';
+import { SPRITE_KINDS, spritesOf, type Scene } from '../../src/net/sprites';
 
 const scene = (over: Partial<Scene>): Scene => ({
   wells: [],

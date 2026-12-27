@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOMB, DASH, UPGRADE } from '../../src/config';
-import { UPGRADES, Upgrades, type UpgradeId } from '../../src/upgrades';
+import { BOMB, DASH, UPGRADE } from '../../src/game/config';
+import { UPGRADES, Upgrades, type UpgradeId } from '../../src/game/upgrades';
 
 const ids = Object.keys(UPGRADES) as UpgradeId[];
 

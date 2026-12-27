@@ -4,7 +4,7 @@
 // touch, so mouse and keyboard players never see any of it.
 
 import { Container, Graphics, Text } from 'pixi.js';
-import { COLORS } from './config';
+import { COLORS } from '../game/config';
 
 export type ButtonId = 'pause' | 'mute' | 'music' | 'bomb' | 'dash' | 'quit';
 

@@ -1,7 +1,7 @@
 import { Application } from 'pixi.js';
-import { COLORS } from './config';
-import { Game } from './game';
-import { blockBrowserGestures } from './viewport';
+import { COLORS } from './game/config';
+import { App } from './app';
+import { blockBrowserGestures } from './input/viewport';
 
 async function boot(): Promise<void> {
   blockBrowserGestures();
@@ -16,7 +16,7 @@ async function boot(): Promise<void> {
   });
   document.body.appendChild(app.canvas);
   // A link from a friend leads straight into their room.
-  new Game(app, new URLSearchParams(location.search).get('room') ?? '');
+  new App(app, new URLSearchParams(location.search).get('room') ?? '');
 }
 
 /** Say so when the game can't start, as when the browser has no WebGL. */

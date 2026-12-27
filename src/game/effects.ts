@@ -1,4 +1,4 @@
-import type { Sfx } from './audio';
+import type { Sfx } from '../view/audio';
 
 export type SoundName =
   | 'alarm'

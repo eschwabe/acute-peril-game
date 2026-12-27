@@ -1,5 +1,5 @@
 import { Graphics } from 'pixi.js';
-import { COLORS } from './config';
+import { COLORS } from '../game/config';
 
 const HEIGHT = 7;
 const GAP = 5;

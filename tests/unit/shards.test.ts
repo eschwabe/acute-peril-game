@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SHARD } from '../../src/config';
-import { Multiplier, Shard } from '../../src/shards';
+import { SHARD } from '../../src/game/config';
+import { Multiplier, Shard } from '../../src/game/shards';
 
 describe('Multiplier', () => {
   /** Shards collected until the multiplier next goes up. */

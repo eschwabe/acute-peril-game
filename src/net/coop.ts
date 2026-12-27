@@ -3,12 +3,12 @@
 // what that ship and its shots hit, so neither player has to wait for the
 // other's browser.
 
-import type { Beam } from './bosses';
-import type { Effect } from './effects';
-import type { WallPlan } from './field';
-import type { MeterView } from './meter';
-import type { Pilot } from './pilot';
-import type { UpgradeId } from './upgrades';
+import type { Beam } from '../game/bosses';
+import type { Effect } from '../game/effects';
+import type { WallPlan } from '../game/field';
+import type { MeterView } from '../view/meter';
+import type { Pilot } from '../game/pilot';
+import type { UpgradeId } from '../game/upgrades';
 
 export type RunState = 'playing' | 'paused' | 'pick' | 'over';
 

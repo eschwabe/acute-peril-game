@@ -1,8 +1,8 @@
 // The one kind of message the players send each other, 20 times a second: the
 // sender's ship, a JSON part, and on the host's side every moving thing.
 
-import { ARENA } from '../config';
-import { clamp } from '../math';
+import { ARENA } from '../game/config';
+import { clamp } from '../game/math';
 import { mix, mixAngle, wrapAngle, type Moment } from './playback';
 
 export interface ShipState {

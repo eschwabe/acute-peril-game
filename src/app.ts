@@ -1,6 +1,6 @@
 import { Application, BlurFilter, Container, Graphics, Rectangle, Text } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
-import { Sfx } from './audio';
+import { Sfx } from './view/audio';
 import {
   beamHits,
   bossName,
@@ -10,7 +10,7 @@ import {
   type Boss,
   type BossHit,
   type BossSound,
-} from './bosses';
+} from './game/bosses';
 import {
   ARENA,
   BOMB,
@@ -28,33 +28,40 @@ import {
   WALLS,
   WAVES,
   WELL,
-} from './config';
-import { readSteering, screenToArena, type Steering } from './controls';
-import { isNews, noNews, pilotState, type GuestInfo, type HostInfo, type PilotState } from './coop';
-import { playSound, type Effect, type SoundName } from './effects';
-import { Enemy, type EnemyKind } from './enemies';
-import { Bullet, Echo, EnemyShot, Wingman, type Player } from './entities';
-import { FIELD } from './field';
-import { WarpGrid } from './grid';
-import { GravityWell, wellSpot } from './hazards';
-import { Input } from './input';
-import { INVITE_HEIGHT, Lobby } from './lobby';
-import { chase, circlesHit, clamp, dist2, pathHit, rand, type Vec } from './math';
-import { LevelMeter, type MeterView } from './meter';
-import { Mirror, beamsAt, type Copy } from './mirror';
+} from './game/config';
+import { readSteering, screenToArena, type Steering } from './input/controls';
+import {
+  isNews,
+  noNews,
+  pilotState,
+  type GuestInfo,
+  type HostInfo,
+  type PilotState,
+} from './net/coop';
+import { playSound, type Effect, type SoundName } from './game/effects';
+import { Enemy, type EnemyKind } from './game/enemies';
+import { Bullet, Echo, EnemyShot, Wingman, type Player } from './game/entities';
+import { FIELD } from './game/field';
+import { WarpGrid } from './view/grid';
+import { GravityWell, wellSpot } from './game/hazards';
+import { Input } from './input/input';
+import { INVITE_HEIGHT, Lobby } from './net/lobby';
+import { chase, circlesHit, clamp, dist2, pathHit, rand, type Vec } from './game/math';
+import { LevelMeter, type MeterView } from './view/meter';
+import { Mirror, beamsAt, type Copy } from './net/mirror';
 import { spritesAt } from './net/frame';
 import { Link } from './net/link';
 import { Peer } from './net/peer';
-import { Particles } from './particles';
-import { UpgradePicker } from './picker';
-import { Pilot } from './pilot';
-import { addScore, formatScores, loadScores } from './scores';
-import { Multiplier, Shard } from './shards';
-import { SPRITE_KINDS, spritesOf } from './sprites';
-import { TouchControls } from './touch';
-import { type UpgradeId } from './upgrades';
-import { safeArea, type Insets } from './viewport';
-import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './powerups';
+import { Particles } from './view/particles';
+import { UpgradePicker } from './view/picker';
+import { Pilot } from './game/pilot';
+import { addScore, formatScores, loadScores } from './game/scores';
+import { Multiplier, Shard } from './game/shards';
+import { SPRITE_KINDS, spritesOf } from './net/sprites';
+import { TouchControls } from './input/touch';
+import { type UpgradeId } from './game/upgrades';
+import { safeArea, type Insets } from './input/viewport';
+import { POWER_COLORS, POWER_LABELS, PowerUp, type PowerKind } from './game/powerups';
 import {
   AUTHORED_LEVELS,
   fromStage,
@@ -63,7 +70,7 @@ import {
   stageOf,
   type SpawnGroup,
   type WavePlan,
-} from './waves';
+} from './game/waves';
 
 type State = 'title' | 'lobby' | 'playing' | 'paused' | 'pick' | 'over';
 
@@ -82,7 +89,7 @@ interface Dangers {
   beams: Boss['beams'];
 }
 
-export class Game {
+export class App {
   private readonly input: Input;
   private readonly touch: TouchControls;
   private readonly world = new Container();

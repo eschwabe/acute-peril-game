@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addScore, formatScores, levelOf, loadScores } from '../../src/scores';
+import { addScore, formatScores, levelOf, loadScores } from '../../src/game/scores';
 
 const KEY = 'acute-peril.scores.v1';
 let store: Map<string, string>;

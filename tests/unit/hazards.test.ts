@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ARENA, PLAYER, WALLS, WELL } from '../../src/config';
-import { GravityWell, wellSpot } from '../../src/hazards';
-import { planWave } from '../../src/waves';
+import { ARENA, PLAYER, WALLS, WELL } from '../../src/game/config';
+import { GravityWell, wellSpot } from '../../src/game/hazards';
+import { planWave } from '../../src/game/waves';
 
 /** A well that has finished fading in. */
 function openWell(): GravityWell {

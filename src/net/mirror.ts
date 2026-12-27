@@ -1,7 +1,7 @@
 import { Graphics, type Container } from 'pixi.js';
-import { drawBeams, drawOrbits, type Beam, type PartShape } from './bosses';
-import type { Sprite } from './net/frame';
-import { mix, mixAngle, type Moment } from './net/playback';
+import { drawBeams, drawOrbits, type Beam, type PartShape } from '../game/bosses';
+import type { Sprite } from './frame';
+import { mix, mixAngle, type Moment } from './playback';
 import { SPRITE_KINDS, type SpriteKind } from './sprites';
 
 /** The guest's copy of one thing in the host's arena. */
