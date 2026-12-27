@@ -2,7 +2,15 @@ import { Graphics } from 'pixi.js';
 import { SHOT } from '../config';
 import { FIELD, type Insets } from '../field';
 import type { Vec } from '../math';
-import { CoreBoss, outline, polygon, turnToward, type BossActions, type Part } from './boss';
+import {
+  CoreBoss,
+  outline,
+  polygon,
+  turnToward,
+  type BossActions,
+  type Part,
+  type PartShape,
+} from './boss';
 
 const CORNER_COLOR = 0xffe14d;
 const CORE_COLOR = 0xff2d6f;
@@ -13,6 +21,28 @@ const CHARGE_SPEED = 1000;
 const AIM_TIME = 0.95;
 /** It stops turning this long before a charge, so the line can be dodged. */
 const LOCK = 0.35;
+
+const CORNER: PartShape = {
+  r: CORNER_RADIUS,
+  contact: CORNER_RADIUS * 0.9,
+  color: CORNER_COLOR,
+  draw: () =>
+    outline(new Graphics(), polygon(3, CORNER_RADIUS * 1.7), CORNER_COLOR)
+      .poly(polygon(3, CORNER_RADIUS * 0.7), true)
+      .stroke({ width: 2, color: CORNER_COLOR }),
+};
+const CORE: PartShape = {
+  r: CORE_RADIUS,
+  contact: CORE_RADIUS * 0.8,
+  color: CORE_COLOR,
+  draw() {
+    const r = CORE_RADIUS;
+    // The player's ship, larger and in red.
+    const points = [r * 1.4, 0, -r, r * 0.8, -r * 0.55, 0, -r, -r * 0.8];
+    return outline(new Graphics(), points, CORE_COLOR).circle(0, 0, 6).fill(0xffffff);
+  },
+};
+export const APEX_SHAPES = [CORNER, CORE];
 
 /** Ways the walls close in, taken in turn. */
 const SQUEEZES: Partial<Insets>[] = [
@@ -43,39 +73,11 @@ export class Apex extends CoreBoss {
   private summonTimer = 8;
   private lastStand = false;
 
-  constructor(level: number, name: string) {
-    super(level, name);
+  constructor(level: number, name: string, toughness?: number) {
+    super(level, name, toughness);
     const cornerHp = Math.round((this.budget * 0.5) / 3);
-    for (let i = 0; i < 3; i++) {
-      const g = outline(new Graphics(), polygon(3, CORNER_RADIUS * 1.7), CORNER_COLOR)
-        .poly(polygon(3, CORNER_RADIUS * 0.7), true)
-        .stroke({ width: 2, color: CORNER_COLOR });
-      this.corners.push(
-        this.addPart(g, {
-          r: CORNER_RADIUS,
-          contact: CORNER_RADIUS * 0.9,
-          hp: cornerHp,
-          color: CORNER_COLOR,
-          score: 750,
-        }),
-      );
-    }
-    const r = CORE_RADIUS;
-    // The player's ship, larger and in red.
-    const g = outline(
-      new Graphics(),
-      [r * 1.4, 0, -r, r * 0.8, -r * 0.55, 0, -r, -r * 0.8],
-      CORE_COLOR,
-    )
-      .circle(0, 0, 6)
-      .fill(0xffffff);
-    this.core = this.addPart(g, {
-      r,
-      contact: r * 0.8,
-      hp: this.budget - cornerHp * 3,
-      color: CORE_COLOR,
-      score: 5000 * level,
-    });
+    for (let i = 0; i < 3; i++) this.corners.push(this.addPart(CORNER, cornerHp, 750));
+    this.core = this.addPart(CORE, this.budget - cornerHp * 3, 5000 * level);
     this.maxHp = this.hp;
   }
 

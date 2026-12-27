@@ -2,7 +2,7 @@ import { Graphics } from 'pixi.js';
 import { SHOT } from '../config';
 import { FIELD } from '../field';
 import type { Vec } from '../math';
-import { CoreBoss, outline, polygon, type BossActions, type Part } from './boss';
+import { CoreBoss, outline, polygon, type BossActions, type Part, type PartShape } from './boss';
 
 const CORE_COLOR = 0xff2d6f;
 const SHIELD_COLOR = 0xffb02e;
@@ -10,6 +10,31 @@ const CORE_RADIUS = 42;
 const SHIELD_RADIUS = 18;
 const SHIELD_COUNT = 6;
 const SHIELD_ORBIT = 88;
+
+const SHIELD: PartShape = {
+  r: SHIELD_RADIUS,
+  contact: SHIELD_RADIUS,
+  color: SHIELD_COLOR,
+  draw() {
+    const r = SHIELD_RADIUS;
+    return outline(new Graphics(), [-r, -r, r, -r, r, r, -r, r], SHIELD_COLOR, 3)
+      .moveTo(-r, 0)
+      .lineTo(r, 0)
+      .stroke({ width: 2, color: SHIELD_COLOR });
+  },
+};
+const CORE: PartShape = {
+  r: CORE_RADIUS,
+  contact: CORE_RADIUS * 0.85,
+  color: CORE_COLOR,
+  draw: () =>
+    outline(new Graphics(), polygon(6, CORE_RADIUS), CORE_COLOR)
+      .poly(polygon(6, CORE_RADIUS * 0.55, Math.PI / 6), true)
+      .stroke({ width: 3, color: CORE_COLOR })
+      .circle(0, 0, 8)
+      .fill(0xffffff),
+};
+export const HEXARCH_SHAPES = [SHIELD, CORE];
 
 /**
  * Level 1. A hexagon core guarded by a ring of square shields. It fires rings
@@ -26,35 +51,13 @@ export class Hexarch extends CoreBoss {
   private aimTimer = 4;
   private summonTimer = 6;
 
-  constructor(level: number, name: string) {
-    super(level, name);
-    const r = SHIELD_RADIUS;
+  constructor(level: number, name: string, toughness?: number) {
+    super(level, name, toughness);
     for (let i = 0; i < SHIELD_COUNT; i++) {
-      const g = outline(new Graphics(), [-r, -r, r, -r, r, r, -r, r], SHIELD_COLOR, 3)
-        .moveTo(-r, 0)
-        .lineTo(r, 0)
-        .stroke({ width: 2, color: SHIELD_COLOR });
-      const part = this.addPart(g, {
-        r,
-        contact: r,
-        hp: 6 + level * 2,
-        color: SHIELD_COLOR,
-        score: 250,
-      });
+      const part = this.addPart(SHIELD, this.tough(6 + level * 2), 250);
       this.shields.push({ part, angle: (i / SHIELD_COUNT) * Math.PI * 2 });
     }
-    const g = outline(new Graphics(), polygon(6, CORE_RADIUS), CORE_COLOR)
-      .poly(polygon(6, CORE_RADIUS * 0.55, Math.PI / 6), true)
-      .stroke({ width: 3, color: CORE_COLOR })
-      .circle(0, 0, 8)
-      .fill(0xffffff);
-    this.core = this.addPart(g, {
-      r: CORE_RADIUS,
-      contact: CORE_RADIUS * 0.85,
-      hp: 40 + level * 15,
-      color: CORE_COLOR,
-      score: 5000 * level,
-    });
+    this.core = this.addPart(CORE, this.tough(40 + level * 15), 5000 * level);
     this.maxHp = this.hp;
   }
 

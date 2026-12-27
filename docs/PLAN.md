@@ -136,10 +136,10 @@ One player's browser runs the game, and a free Cloudflare room passes messages
 to the other. Each step is its own pull request.
 
 1. **Room and connection test** (done): join by code, two ships in an
-   empty arena, and a lag readout. Used to measure lag and hosting usage.
-2. **Two ships in one game** (in review): each with its own dash, bombs, power-ups and
+   empty arena, and a lag readout. Step 3 replaced the empty arena.
+2. **Two ships in one game** (done): each with its own dash, bombs, power-ups and
    upgrades.
-3. **Playable co-op**: enemies, shots, bosses, hazards and score sent from the
+3. **Playable co-op** (in review): enemies, shots, bosses, hazards and score sent from the
    host to the guest, with a lobby on the title screen.
 4. **Rough edges**: dropped connections, players leaving, phones locking, and
    reaching the free hosting limit.

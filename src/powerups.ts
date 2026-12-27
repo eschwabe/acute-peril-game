@@ -1,6 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { POWERUP } from './config';
 import { FIELD } from './field';
+import { nextId } from './ids';
 
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'bomb';
 
@@ -18,59 +19,66 @@ export const POWER_LABELS: Record<PowerKind, string> = {
   bomb: 'BOMB',
 };
 
-const KINDS: PowerKind[] = ['spread', 'rapid', 'shield', 'bomb'];
+export const POWER_KINDS: PowerKind[] = ['spread', 'rapid', 'shield', 'bomb'];
 
-/** A pickup floating in the arena. Each kind has its own icon inside a ring. */
+/** Each kind has its own icon inside a ring. */
+export function drawPowerUp(kind: PowerKind): Graphics {
+  const c = POWER_COLORS[kind];
+  const r = POWERUP.radius;
+  const g = new Graphics();
+  g.circle(0, 0, r).fill({ color: c, alpha: 0.12 }).stroke({ width: 2, color: c });
+  const line = { width: 2.5, color: c, cap: 'round' as const, join: 'round' as const };
+  switch (kind) {
+    case 'spread':
+      for (const a of [-0.5, 0, 0.5]) {
+        g.moveTo(-6, 0).lineTo(-6 + Math.cos(a) * 14, Math.sin(a) * 14);
+      }
+      g.stroke(line);
+      break;
+    case 'rapid':
+      g.moveTo(-7, -6)
+        .lineTo(-1, 0)
+        .lineTo(-7, 6)
+        .moveTo(1, -6)
+        .lineTo(7, 0)
+        .lineTo(1, 6)
+        .stroke(line);
+      break;
+    case 'shield':
+      g.circle(0, 0, r * 0.5).stroke(line);
+      break;
+    case 'bomb': {
+      const pts: number[] = [];
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + (i / 10) * Math.PI * 2;
+        const rr = i % 2 ? 4 : 10;
+        pts.push(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      g.poly(pts, true).stroke(line);
+      break;
+    }
+  }
+  return g;
+}
+
+/** A pickup floating in the arena. */
 export class PowerUp {
+  readonly id = nextId();
   life = POWERUP.life;
   readonly radius = POWERUP.radius;
-  readonly gfx = new Graphics();
+  readonly gfx: Graphics;
 
   constructor(
     public readonly kind: PowerKind,
     public x: number,
     public y: number,
   ) {
-    const c = POWER_COLORS[kind];
-    const r = this.radius;
-    const g = this.gfx;
-    g.circle(0, 0, r).fill({ color: c, alpha: 0.12 }).stroke({ width: 2, color: c });
-    const line = { width: 2.5, color: c, cap: 'round' as const, join: 'round' as const };
-    switch (kind) {
-      case 'spread':
-        for (const a of [-0.5, 0, 0.5]) {
-          g.moveTo(-6, 0).lineTo(-6 + Math.cos(a) * 14, Math.sin(a) * 14);
-        }
-        g.stroke(line);
-        break;
-      case 'rapid':
-        g.moveTo(-7, -6)
-          .lineTo(-1, 0)
-          .lineTo(-7, 6)
-          .moveTo(1, -6)
-          .lineTo(7, 0)
-          .lineTo(1, 6)
-          .stroke(line);
-        break;
-      case 'shield':
-        g.circle(0, 0, r * 0.5).stroke(line);
-        break;
-      case 'bomb': {
-        const pts: number[] = [];
-        for (let i = 0; i < 10; i++) {
-          const a = -Math.PI / 2 + (i / 10) * Math.PI * 2;
-          const rr = i % 2 ? 4 : 10;
-          pts.push(Math.cos(a) * rr, Math.sin(a) * rr);
-        }
-        g.poly(pts, true).stroke(line);
-        break;
-      }
-    }
-    g.position.set(x, y);
+    this.gfx = drawPowerUp(kind);
+    this.gfx.position.set(x, y);
   }
 
   static random(x: number, y: number): PowerUp {
-    return new PowerUp(KINDS[Math.floor(Math.random() * KINDS.length)], x, y);
+    return new PowerUp(POWER_KINDS[Math.floor(Math.random() * POWER_KINDS.length)], x, y);
   }
 
   update(dt: number, time: number): boolean {

@@ -14,6 +14,8 @@ export class Pilot {
   /** Seconds left of each timed power-up. */
   powers = { spread: 0, rapid: 0 };
   fireCooldown = 0;
+  /** True while its guns are going. */
+  firing = false;
   /** Shots fired this run; wingmen join in on some of them. */
   shotCount = 0;
   /** Seconds a dash pressed too early still counts for. */
@@ -33,6 +35,7 @@ export class Pilot {
     this.bombs = BOMB.start;
     this.powers = { spread: 0, rapid: 0 };
     this.fireCooldown = 0;
+    this.firing = false;
     this.shotCount = 0;
     this.dashBuffer = 0;
     this.dashHits.clear();

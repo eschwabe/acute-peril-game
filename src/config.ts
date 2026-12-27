@@ -101,6 +101,14 @@ export const CREW = {
   // Enemies turn to another ship once it is within this share of the distance
   // to the one they are chasing.
   switchAt: 0.7,
+  // Shared lives at the start.
+  lives: 5,
+  // With two players, waves bring this many times the enemies, and bosses have
+  // this many times the health.
+  waveScale: 1.4,
+  bossScale: 1.6,
+  // Seconds for both to pick an upgrade after a boss.
+  pickTime: 20,
 };
 
 export const UPGRADE = {

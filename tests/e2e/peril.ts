@@ -2,7 +2,7 @@ import { expect, test as base, type Page } from '@playwright/test';
 
 /** What `window.__peril.info()` reports; see the end of Game's constructor. */
 export interface Info {
-  state: 'title' | 'playing' | 'paused' | 'pick' | 'over';
+  state: 'title' | 'lobby' | 'playing' | 'paused' | 'pick' | 'over';
   level: number;
   wave: number;
   boss: { hp: number; maxHp: number; name: string } | null;
@@ -27,6 +27,10 @@ export interface Info {
   bullets: number;
   field: { left: number; top: number; right: number; bottom: number };
   wells: { x: number; y: number; active: boolean }[];
+  /** The connection to a friend, in co-op. */
+  net: { state: string; code: string; lag: number | null } | null;
+  /** For a guest: how many of the host's things it shows, by type. */
+  sights: { enemy?: number; part?: number; shot?: number; shard?: number };
 }
 
 interface Peril {

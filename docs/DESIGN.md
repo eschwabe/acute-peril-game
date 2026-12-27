@@ -160,6 +160,25 @@ Defeating a boss destroys its remaining minions, opens the walls, and awards
 points, an extra life and two power-ups. During the fight the level meter
 becomes its health bar.
 
+## Two-player co-op
+
+The host's browser runs the game and sends the friend a picture of the arena 20
+times a second. Each player's own browser flies their ship and decides what the
+ship and its shots hit, so nobody waits for the connection to move or shoot.
+
+- Each player sees their own ship in yellow and the friend's in white.
+- The score, its multiplier and the lives are shared. A run starts with 5
+  lives, and either ship being hit costs one.
+- Each ship has its own dash, bombs, power-ups and upgrades. Enemies go for
+  the nearest ship.
+- Waves have 40% more enemies, and bosses 60% more health.
+- After a boss both pick an upgrade at the same time, within 20 seconds.
+  Whoever runs out of time gets a random one.
+- Either player can pause and resume, or start the next run.
+- When one player leaves, the run ends. The host's room stays open for a friend
+  to join.
+- Runs together have their own high score table, kept in both browsers.
+
 ## Arena hazards
 
 Hazards join some waves from level 2 on. They end with the wave, so none are
@@ -240,6 +259,7 @@ and wave, for example "LEVEL 2 · WAVE 3/4", or the boss's name.
 
 ## Screens
 
+- **Lobby:** start a room and get a link and a code to share, or join a friend's.
 - **Title:** a glowing logo with the triangle ship, controls, and the high
   score table, over a live "attract mode" arena with harmless drifting enemies.
 - **Upgrade pick:** three cards over the frozen arena, side by side or stacked

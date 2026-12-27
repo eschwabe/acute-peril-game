@@ -39,6 +39,12 @@ export class UpgradePicker {
   private age = 0;
   private mouseX = 0;
   private mouseY = 0;
+  private help: Text | null = null;
+  /** Set once this player has picked and a friend hasn't yet. */
+  private waiting = false;
+  /** Seconds left to pick; only co-op has a limit. */
+  private seconds: number | null = null;
+  private howTo = '';
 
   constructor() {
     this.view.visible = false;
@@ -50,7 +56,27 @@ export class UpgradePicker {
     this.choices = choices;
     this.selected = -1;
     this.age = 0;
+    this.waiting = false;
+    this.seconds = null;
     this.view.visible = true;
+  }
+
+  /** Swap the cards for a note until the friend has picked. Call `layout` afterwards. */
+  wait(): void {
+    this.choices = [];
+    this.waiting = true;
+  }
+
+  countDown(seconds: number): void {
+    if (seconds === this.seconds) return;
+    this.seconds = seconds;
+    this.updateHelp();
+  }
+
+  private updateHelp(): void {
+    if (!this.help) return;
+    const time = this.seconds === null ? '' : `${this.seconds} s`;
+    this.help.text = this.waiting ? time : this.howTo + (time && `  ·  ${time}`);
   }
 
   close(): void {
@@ -68,22 +94,20 @@ export class UpgradePicker {
     for (const c of this.content.removeChildren()) c.destroy({ children: true });
     this.cards = [];
     const n = this.choices.length;
-    if (!n) return;
+    if (!n && !this.waiting) return;
 
     const rows = h > w;
     this.cardW = rows ? 350 : 230;
     this.cardH = rows ? 122 : 250;
-    const width = rows ? this.cardW : n * this.cardW + (n - 1) * GAP;
-    const height = HEAD + FOOT + (rows ? n * this.cardH + (n - 1) * GAP : this.cardH);
+    const width = rows || !n ? 350 : n * this.cardW + (n - 1) * GAP;
+    const height = HEAD + FOOT + (!n ? 0 : rows ? n * this.cardH + (n - 1) * GAP : this.cardH);
 
-    const title = label('CHOOSE AN UPGRADE', 30, COLORS.player, true);
+    const title = label(n ? 'CHOOSE AN UPGRADE' : 'WAITING FOR YOUR FRIEND', 30, COLORS.player, true);
     title.position.set(width / 2, 24);
     title.scale.set(Math.min(1, width / title.width));
-    const help = label(
-      touch ? 'Tap a card' : `Click a card or press ${n > 1 ? `1 to ${n}` : '1'}`,
-      16,
-      0x9fb0ff,
-    );
+    this.howTo = touch ? 'Tap a card' : `Click a card or press ${n > 1 ? `1 to ${n}` : '1'}`;
+    const help = (this.help = label('', 16, 0x9fb0ff));
+    this.updateHelp();
     help.position.set(width / 2, height - 12);
     this.content.addChild(title, help);
     this.choices.forEach((choice, i) => {

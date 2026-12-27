@@ -133,8 +133,11 @@ function hazardsFor(level: number, index: number): Hazards {
   };
 }
 
-/** Build one wave of a level: a budget that grows with difficulty, split into groups. */
-export function planWave(level: number, index: number): WavePlan {
+/**
+ * Build one wave of a level: a budget that grows with difficulty, split into
+ * groups. `scale` multiplies the budget, as for two players.
+ */
+export function planWave(level: number, index: number, scale = 1): WavePlan {
   const spec = levelSpec(level);
   if (index > LEVELS.waves) {
     // A light escort so the arena isn't empty while the boss enters.
@@ -151,7 +154,7 @@ export function planWave(level: number, index: number): WavePlan {
     };
   }
   const stage = stageOf(level, index);
-  let budget = 8 + stage * 3.5;
+  let budget = (8 + stage * 3.5) * scale;
   const groups: SpawnGroup[] = [];
   for (const intro of spec.intro) {
     if (intro.wave !== index) continue;

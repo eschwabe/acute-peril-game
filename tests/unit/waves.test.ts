@@ -45,6 +45,15 @@ describe('planWave', () => {
     }
   });
 
+  it('sends more enemies for two players', () => {
+    const average = (scale: number) => {
+      let n = 0;
+      for (let i = 0; i < 200; i++) n += planWave(3, 4, scale).total;
+      return n / 200;
+    };
+    expect(average(1.4) / average(1)).toBeGreaterThan(1.2);
+  });
+
   it('counts every planned enemy for the progress meter', () => {
     for (const level of levels) {
       for (const index of [...waves, LEVELS.waves + 1]) {

@@ -59,6 +59,14 @@ describe('bosses', () => {
     }
   });
 
+  it('has more health for two players', () => {
+    for (const level of levels.slice(0, 5)) {
+      const ratio = createBoss(level, 1.6).maxHp / createBoss(level).maxHp;
+      expect(ratio).toBeGreaterThan(1.5);
+      expect(ratio).toBeLessThan(1.7);
+    }
+  });
+
   describe.each(levels)('level %i', (level) => {
     it('starts at full health, attacks, and stays in the arena', () => {
       const b = createBoss(level);

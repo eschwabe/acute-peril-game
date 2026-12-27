@@ -2,7 +2,15 @@ import { Graphics } from 'pixi.js';
 import { SHOT } from '../config';
 import { FIELD } from '../field';
 import type { Vec } from '../math';
-import { CoreBoss, outline, polygon, turnToward, type BossActions, type Part } from './boss';
+import {
+  CoreBoss,
+  outline,
+  polygon,
+  turnToward,
+  type BossActions,
+  type Part,
+  type PartShape,
+} from './boss';
 
 const CORE_COLOR = 0x5dff6a;
 const EMITTER_COLOR = 0xff4d4d;
@@ -10,6 +18,28 @@ const CORE_RADIUS = 38;
 const EMITTER_RADIUS = 22;
 const EMITTER_ORBIT = 84;
 const BEAM_WIDTH = 14;
+
+const EMITTER: PartShape = {
+  r: EMITTER_RADIUS,
+  contact: EMITTER_RADIUS * 0.85,
+  color: EMITTER_COLOR,
+  draw: () =>
+    outline(new Graphics(), polygon(3, EMITTER_RADIUS * 1.25), EMITTER_COLOR, 3)
+      .circle(0, 0, 5)
+      .fill(0xffffff),
+};
+const CORE: PartShape = {
+  r: CORE_RADIUS,
+  contact: CORE_RADIUS * 0.85,
+  color: CORE_COLOR,
+  draw: () =>
+    outline(new Graphics(), polygon(4, CORE_RADIUS * 1.2), CORE_COLOR)
+      .poly(polygon(4, CORE_RADIUS * 0.65, Math.PI / 4), true)
+      .stroke({ width: 3, color: CORE_COLOR })
+      .circle(0, 0, 7)
+      .fill(0xffffff),
+};
+export const CROSSBEAM_SHAPES = [EMITTER, CORE];
 
 /** Seconds of thin warning lines before the beams fire. */
 const WARN = 1.1;
@@ -33,30 +63,11 @@ export class Crossbeam extends CoreBoss {
   private summonTimer = 5;
   private wasExposed = false;
 
-  constructor(level: number, name: string) {
-    super(level, name);
+  constructor(level: number, name: string, toughness?: number) {
+    super(level, name, toughness);
     const emitterHp = Math.round((this.budget * 0.6) / 4);
-    const r = EMITTER_RADIUS;
-    for (let i = 0; i < 4; i++) {
-      const g = outline(new Graphics(), polygon(3, r * 1.25), EMITTER_COLOR, 3)
-        .circle(0, 0, 5)
-        .fill(0xffffff);
-      this.emitters.push(
-        this.addPart(g, { r, contact: r * 0.85, hp: emitterHp, color: EMITTER_COLOR, score: 400 }),
-      );
-    }
-    const g = outline(new Graphics(), polygon(4, CORE_RADIUS * 1.2), CORE_COLOR)
-      .poly(polygon(4, CORE_RADIUS * 0.65, Math.PI / 4), true)
-      .stroke({ width: 3, color: CORE_COLOR })
-      .circle(0, 0, 7)
-      .fill(0xffffff);
-    this.core = this.addPart(g, {
-      r: CORE_RADIUS,
-      contact: CORE_RADIUS * 0.85,
-      hp: this.budget - emitterHp * 4,
-      color: CORE_COLOR,
-      score: 5000 * level,
-    });
+    for (let i = 0; i < 4; i++) this.emitters.push(this.addPart(EMITTER, emitterHp, 400));
+    this.core = this.addPart(CORE, this.budget - emitterHp * 4, 5000 * level);
     this.maxHp = this.hp;
   }
 

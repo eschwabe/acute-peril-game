@@ -81,6 +81,16 @@ export class Upgrades {
     this.levels.clear();
   }
 
+  /** Every upgrade held, with its level. */
+  get held(): [UpgradeId, number][] {
+    return [...this.levels];
+  }
+
+  set held(levels: [UpgradeId, number][]) {
+    this.levels.clear();
+    for (const [id, n] of levels) this.levels.set(id, n);
+  }
+
   /** Random different upgrades that can still go up a level. */
   offer(): UpgradeId[] {
     const pool = (Object.keys(UPGRADES) as UpgradeId[]).filter(

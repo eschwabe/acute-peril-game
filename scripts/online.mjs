@@ -14,12 +14,12 @@ const PORT = process.env.PORT || '8787';
 const addresses = Object.values(networkInterfaces())
   .flat()
   .filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))
-  .map((a) => `http://${a.address}:${PORT}/?together`);
+  .map((a) => `http://${a.address}:${PORT}`);
 
 function showAddresses() {
   console.log('\n  Open this on each device on the same Wi-Fi:\n');
   for (const url of addresses) console.log(`    ${url}`);
-  if (!addresses.length) console.log(`    No network found. On this computer: http://localhost:${PORT}/?together`);
+  if (!addresses.length) console.log(`    No network found. On this computer: http://localhost:${PORT}`);
   console.log('\n  Press Ctrl+C to stop.\n');
 }
 

@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository.
 
 ## Overview
 
-Acute Peril is a twin-stick arena shooter for the browser, built with TypeScript, PixiJS and Vite. It ships as a static site with no image or sound files: shapes are drawn in code and audio is synthesized. Single-player needs no server. Two-player co-op, in progress, uses a small Cloudflare Worker to pass messages between browsers; see `docs/PLAN.md`.
+Acute Peril is a twin-stick arena shooter for the browser, built with TypeScript, PixiJS and Vite. It ships as a static site with no image or sound files: shapes are drawn in code and audio is synthesized. Single-player needs no server. Two-player co-op uses a small Cloudflare Worker to pass messages between browsers; see `docs/PLAN.md`.
 
 ## Commands
 
@@ -32,13 +32,15 @@ npm run test:e2e -- --project=chromium         # or webkit, iphone
 - `src/hazards.ts`, `src/field.ts`: gravity wells and closing walls.
 - `src/upgrades.ts`, `src/shards.ts`, `src/powerups.ts`, `src/scores.ts`: progression and scoring.
 - `src/input.ts`, `src/touch.ts`, `src/viewport.ts`: keyboard, mouse and touch input, and phone page setup.
-- `src/net/`, `src/together.ts`, `src/lobby.ts`, `server/`: co-op rooms and the connection test at `?together`.
+- `src/coop.ts`, `src/net/`, `src/lobby.ts`, `server/`: what co-op players send each other, the connection, the lobby and the rooms.
+- `src/sprites.ts`, `src/mirror.ts`: how the host lists what is in the arena, and the guest's copy of it.
 - `tests/unit/`: game rules. `tests/e2e/`: the built game in real browsers.
 - `docs/DESIGN.md`: controls, enemies, scoring and style. Update it when behavior changes.
 
 ## Conventions
 
 - Put balance numbers in `src/config.ts`.
+- In co-op only the host runs the game. Anything it shows or plays for both players goes through `show()` in `src/game.ts`, and a new kind of enemy, pickup or boss part needs an entry in `src/sprites.ts` (enemies and boss shapes are listed there automatically).
 - Unit tests run in Node without a browser, so keep game rules in modules that don't need a DOM or a canvas to load.
 - Vite's `base` is `./` so the build works from any folder. Don't add absolute asset paths.
 
