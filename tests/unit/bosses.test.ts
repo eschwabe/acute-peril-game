@@ -11,8 +11,12 @@ const recorder = () => {
   const seen = { shots: 0, summons: 0 };
   return {
     seen,
-    shoot: () => void seen.shots++,
-    summon: () => void seen.summons++,
+    shoot: () => {
+      seen.shots++;
+    },
+    summon: () => {
+      seen.summons++;
+    },
     sparks: () => {},
     sound: () => {},
     shake: () => {},

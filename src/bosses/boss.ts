@@ -191,7 +191,8 @@ export abstract class Boss {
    */
   ram(from: Vec, to: Vec, radius: number, damage: number, already: Set<object>): BossHit[] {
     const hits: BossHit[] = [];
-    for (const p of [...this.parts]) {
+    // Copied first, so pieces that break off are spared.
+    for (const p of this.parts.slice()) {
       if (p.hp <= 0 || p.shape.stops || already.has(p) || !pathHit(from, to, radius, p, p.r)) continue;
       already.add(p);
       hits.push(this.damage(p, damage));

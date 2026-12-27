@@ -17,6 +17,8 @@ npm run build                # type check, then build to dist/
 npm run typecheck:tests      # type check the tests
 npm run typecheck:server     # type check the co-op room service
 npm run dev:online           # the built game and co-op rooms, for the local network
+npm run lint                 # Oxlint; warnings fail CI
+npm run format               # Prettier, for everything but Markdown
 npm test                     # unit tests (Vitest)
 npx vitest run tests/unit/waves.test.ts        # one file
 npx playwright install chromium webkit         # once, before test:e2e
@@ -50,4 +52,4 @@ npm run test:e2e -- --project=chromium         # or webkit, iphone
 - `window.__peril` has test helpers. It exists only in dev mode or when built with `VITE_TEST_TOOLS=1`, and `test:e2e` builds both variants.
 - CI has no GPU, so the game runs slowly there. End-to-end tests need generous timeouts.
 
-Changes to `main` go through a pull request, and CI runs the unit and end-to-end tests on each one.
+Changes to `main` go through a pull request, and CI runs the linter, the format check, and the unit and end-to-end tests on each one.

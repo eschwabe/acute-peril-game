@@ -1,4 +1,4 @@
-import { Application, BlurFilter, Container, Graphics, Rectangle, Text, TextStyle } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, Rectangle, Text } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
 import { beamHits, bossName, bossSpec, createBoss, partHit, type Boss, type BossHit, type BossSound } from './bosses';
@@ -246,7 +246,7 @@ export class Game {
     this.multPopup.visible = false;
     this.world.addChild(this.grid.gfx, glowLayer, this.multPopup);
 
-    const hudStyle = new TextStyle({ fontFamily: FONT, fontSize: 22, fill: COLORS.text });
+    const hudStyle = { fontFamily: FONT, fontSize: 22, fill: COLORS.text };
     this.scoreText = new Text({ text: '', style: hudStyle });
     this.multText = new Text({ text: '', style: { ...hudStyle, fontWeight: 'bold' } });
     this.multText.anchor.set(0, 0.5);

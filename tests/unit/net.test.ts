@@ -101,8 +101,8 @@ describe('playback', () => {
 describe('Peer', () => {
   /** Two peers whose messages arrive at once. */
   const pair = () => {
-    const a = { onMessage: (_: ArrayBuffer) => {}, send: (d: ArrayBuffer) => b.onMessage(d) };
-    const b = { onMessage: (_: ArrayBuffer) => {}, send: (d: ArrayBuffer) => a.onMessage(d) };
+    const a = { onMessage: (_data: ArrayBuffer) => {}, send: (d: ArrayBuffer) => b.onMessage(d) };
+    const b = { onMessage: (_data: ArrayBuffer) => {}, send: (d: ArrayBuffer) => a.onMessage(d) };
     return [
       new Peer<string, string>(a as unknown as Link),
       new Peer<string, string>(b as unknown as Link),
