@@ -10,6 +10,16 @@ export interface Info {
   enemies: number;
   score: number;
   player: { x: number; y: number };
+  /** Every ship in the run, this browser's first. */
+  crew: {
+    x: number;
+    y: number;
+    shield: boolean;
+    bombs: number;
+    powers: { spread: number; rapid: number };
+    upgrades: string[];
+    wingmen: number;
+  }[];
   dashCharge: number;
   lives: number;
   bombs: number;
@@ -24,6 +34,16 @@ interface Peril {
   killAll(): void;
   spawn(kind: string, x: number, y: number): boolean;
   hurtBoss(damage: number): boolean;
+  /** Start a run with a second ship, which `steer` flies. */
+  startWithFriend(): void;
+  steer(s: {
+    move?: { x: number; y: number };
+    aim?: { x: number; y: number };
+    dash?: boolean;
+    fire?: boolean;
+    bomb?: boolean;
+  }): void;
+  upgradeFriend(id: string): void;
   goTo(level: number, wave?: number): void;
   /** Stop the clock and run this many ticks by hand. */
   step(frames: number, dt?: number): void;

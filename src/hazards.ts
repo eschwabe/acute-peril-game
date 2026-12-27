@@ -117,14 +117,14 @@ export class GravityWell {
   }
 }
 
-/** A spot for a well: away from the edges, the ship and other wells. */
-export function wellSpot(player: Vec, others: readonly Vec[]): Vec {
+/** A spot for a well: away from the edges, and from the ships and wells in `others`. */
+export function wellSpot(others: readonly Vec[]): Vec {
   const { edgeX, edgeY } = WELL;
   let best: Vec = { x: ARENA.width / 2, y: ARENA.height / 2 };
   let bestGap = -1;
   for (let i = 0; i < 16; i++) {
     const p = { x: rand(edgeX, ARENA.width - edgeX), y: rand(edgeY, ARENA.height - edgeY) };
-    const gap = Math.min(...[player, ...others].map((o) => Math.sqrt(dist2(p, o))));
+    const gap = Math.min(...others.map((o) => Math.sqrt(dist2(p, o))));
     if (gap >= WELL.clearance) return p;
     if (gap > bestGap) [best, bestGap] = [p, gap];
   }

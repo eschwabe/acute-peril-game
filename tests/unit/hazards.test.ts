@@ -50,7 +50,7 @@ describe('GravityWell', () => {
 
 it('opens wells where the closing walls cannot reach them', () => {
   for (let i = 0; i < 200; i++) {
-    const p = wellSpot({ x: ARENA.width / 2, y: ARENA.height / 2 }, []);
+    const p = wellSpot([{ x: ARENA.width / 2, y: ARENA.height / 2 }]);
     expect(Math.min(p.x, ARENA.width - p.x)).toBeGreaterThan(WALLS.x + WELL.coreRadius);
     expect(Math.min(p.y, ARENA.height - p.y)).toBeGreaterThan(WALLS.y + WELL.coreRadius);
   }

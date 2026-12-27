@@ -15,6 +15,9 @@ export interface Steering {
   /** The point to aim at. */
   aim: Vec;
   dash: boolean;
+  /** Held down. */
+  fire: boolean;
+  bomb: boolean;
 }
 
 /** Combine the keyboard, mouse and touch sticks. */
@@ -52,5 +55,7 @@ export function readSteering(
     input.justPressed('ShiftRight') ||
     input.justPressed('KeyE') ||
     touch.justPressed('dash');
-  return { move, aim, dash };
+  const fire = input.mouseDown || touch.firing;
+  const bomb = input.justPressed('Space') || input.rightClicked || touch.justPressed('bomb');
+  return { move, aim, dash, fire, bomb };
 }

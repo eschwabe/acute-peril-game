@@ -1,7 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { ENEMY } from './config';
 import { FIELD } from './field';
-import { rand, type Vec } from './math';
+import { chase, rand, type Vec } from './math';
 
 export type EnemyKind =
   | 'drifter'
@@ -34,7 +34,8 @@ export const ENEMIES: Record<EnemyKind, EnemySpec> = {
 
 /** What an enemy can see and do each frame. */
 export interface EnemyContext {
-  player: Vec;
+  /** The ships to go after; at least one. */
+  players: readonly Vec[];
   bullets: readonly { x: number; y: number; vx: number; vy: number }[];
   time: number;
 }
@@ -110,6 +111,7 @@ export class Enemy {
   // Per-kind state.
   private phase = 0;
   private timer = 0;
+  private target: Vec | null = null;
   private orbitRadius = 0;
   private orbitAngle = 0;
   private readonly spin = rand(-2, 2);
@@ -182,7 +184,9 @@ export class Enemy {
       this.gfx.scale.set(1.25);
     }
 
-    const target = ctx.player;
+    const target = chase(this, ctx.players, this.target);
+    const switched = target !== this.target;
+    this.target = target;
     const toPlayer = Math.atan2(target.y - this.y, target.x - this.x);
     const speed = this.spec.speed * this.speedScale;
     let bounce = true;
@@ -254,7 +258,7 @@ export class Enemy {
         break;
 
       case 'orbiter': {
-        if (this.orbitRadius === 0) this.initOrbit(target);
+        if (switched || this.orbitRadius === 0) this.initOrbit(target);
         // Circle the player while the ring slowly tightens.
         this.orbitRadius = Math.max(0, this.orbitRadius - 28 * dt);
         this.orbitAngle += this.phase * speed * dt * (180 / Math.max(120, this.orbitRadius));

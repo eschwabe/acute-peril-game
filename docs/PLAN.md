@@ -135,9 +135,9 @@ ends with a playable build.
 One player's browser runs the game, and a free Cloudflare room passes messages
 to the other. Each step is its own pull request.
 
-1. **Room and connection test** (in review): join by code, two ships in an
+1. **Room and connection test** (done): join by code, two ships in an
    empty arena, and a lag readout. Used to measure lag and hosting usage.
-2. **Two ships in one game**: each with its own dash, bombs, power-ups and
+2. **Two ships in one game** (in review): each with its own dash, bombs, power-ups and
    upgrades.
 3. **Playable co-op**: enemies, shots, bosses, hazards and score sent from the
    host to the guest, with a lobby on the title screen.

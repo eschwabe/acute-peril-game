@@ -1,3 +1,5 @@
+import { CREW } from './config';
+
 export interface Vec {
   x: number;
   y: number;
@@ -20,3 +22,13 @@ export const pathHit = (a: Vec, b: Vec, r: number, c: Vec, rc: number): boolean 
 };
 
 export const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
+
+/**
+ * Which ship to go after: the nearest one, but sticking with the last unless
+ * another is clearly nearer, so nothing dithers between two ships.
+ */
+export function chase<T extends Vec>(from: Vec, ships: readonly T[], last: T | null): T {
+  const nearest = ships.reduce((a, b) => (dist2(from, b) < dist2(from, a) ? b : a));
+  if (!last || !ships.includes(last)) return nearest;
+  return dist2(from, nearest) < dist2(from, last) * CREW.switchAt ** 2 ? nearest : last;
+}

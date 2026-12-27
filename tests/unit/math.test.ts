@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { circlesHit, clamp, pathHit } from '../../src/math';
+import { chase, circlesHit, clamp, pathHit } from '../../src/math';
 
 describe('clamp', () => {
   it('keeps values inside the range', () => {
@@ -31,5 +31,24 @@ describe('pathHit', () => {
 
   it('works when nothing moved', () => {
     expect(pathHit(a, a, 5, { x: 6, y: 0 }, 5)).toBe(true);
+  });
+});
+
+describe('chase', () => {
+  const left = { x: 0, y: 0 };
+  const right = { x: 100, y: 0 };
+  const ships = [left, right];
+
+  it('goes for the nearest ship', () => {
+    expect(chase({ x: 60, y: 0 }, ships, null)).toBe(right);
+  });
+
+  it('sticks with its ship until the other is clearly nearer', () => {
+    expect(chase({ x: 55, y: 0 }, ships, left)).toBe(left);
+    expect(chase({ x: 80, y: 0 }, ships, left)).toBe(right);
+  });
+
+  it('forgets a ship that has gone', () => {
+    expect(chase({ x: 10, y: 0 }, [right], left)).toBe(right);
   });
 });

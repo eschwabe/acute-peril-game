@@ -174,7 +174,7 @@ export class Together {
 
   private trail(ship: Player): void {
     this.grid.impulse(ship.x, ship.y, 90, 160);
-    const echo = new Echo(ship.x, ship.y, ship.angle);
+    const echo = new Echo(ship.x, ship.y, ship.angle, ship.color);
     this.echoes.push(echo);
     this.ships.addChildAt(echo.gfx, 0);
   }
