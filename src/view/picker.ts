@@ -1,10 +1,10 @@
 import { Container, Graphics, Text } from 'pixi.js';
-import { COLORS, UPGRADE } from './config';
-import type { Input } from './input';
-import { clamp } from './math';
-import type { TouchControls } from './touch';
-import { UPGRADES, drawUpgradeIcon, type UpgradeId } from './upgrades';
-import type { Insets } from './viewport';
+import { COLORS, UPGRADE } from '../game/config';
+import type { Input } from '../input/input';
+import { clamp } from '../game/math';
+import type { TouchControls } from '../input/touch';
+import { UPGRADES, drawUpgradeIcon, type UpgradeId } from '../game/upgrades';
+import type { Insets } from '../input/viewport';
 
 const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const GAP = 20;
@@ -102,7 +102,12 @@ export class UpgradePicker {
     const width = rows || !n ? 350 : n * this.cardW + (n - 1) * GAP;
     const height = HEAD + FOOT + (!n ? 0 : rows ? n * this.cardH + (n - 1) * GAP : this.cardH);
 
-    const title = label(n ? 'CHOOSE AN UPGRADE' : 'WAITING FOR YOUR FRIEND', 30, COLORS.player, true);
+    const title = label(
+      n ? 'CHOOSE AN UPGRADE' : 'WAITING FOR YOUR FRIEND',
+      30,
+      COLORS.player,
+      true,
+    );
     title.position.set(width / 2, 24);
     title.scale.set(Math.min(1, width / title.width));
     this.howTo = touch ? 'Tap a card' : `Click a card or press ${n > 1 ? `1 to ${n}` : '1'}`;

@@ -1,23 +1,13 @@
 import type { Container } from 'pixi.js';
 import type { Input } from './input';
-import type { Vec } from './math';
+import type { Vec } from '../game/math';
+import type { Steering } from '../game/pilot';
 import type { TouchControls } from './touch';
 
 /** Turn a direction on screen into one in the arena, which may be on its side. */
 export function screenToArena(x: number, y: number, rotated: boolean): Vec {
   // The arena is turned 90 degrees clockwise in portrait, so undo that.
   return rotated ? { x: y, y: -x } : { x, y };
-}
-
-/** What the player wants the ship to do this frame, in arena directions. */
-export interface Steering {
-  move: Vec;
-  /** The point to aim at. */
-  aim: Vec;
-  dash: boolean;
-  /** Held down. */
-  fire: boolean;
-  bomb: boolean;
 }
 
 /** Combine the keyboard, mouse and touch sticks. */

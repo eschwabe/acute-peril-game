@@ -9,6 +9,9 @@ export interface Info {
   clearing: boolean;
   enemies: number;
   score: number;
+  multiplier: number;
+  shards: { x: number; y: number }[];
+  pickups: { kind: string; x: number; y: number }[];
   player: { x: number; y: number };
   /** Every ship in the run, this browser's first. */
   crew: {
@@ -37,6 +40,9 @@ interface Peril {
   info(): Info;
   killAll(): void;
   spawn(kind: string, x: number, y: number): boolean;
+  /** Leave a power-up in the arena. */
+  drop(kind: string, x: number, y: number): void;
+  upgrade(id: string): void;
   hurtBoss(damage: number): boolean;
   /** Start a run with a second ship, which `steer` flies. */
   startWithFriend(): void;
@@ -62,9 +68,10 @@ declare global {
 /** Fails any test in which the page logs an error or throws. */
 export const test = base.extend<{ noErrors: void }>({
   noErrors: [
-    async ({ page }, use) => {
+    async ({ page, context }, use) => {
       const errors: string[] = [];
-      page.on('pageerror', (e) => errors.push(String(e)));
+      // From every page of the test, so a friend's too.
+      context.on('weberror', (e) => errors.push(String(e.error())));
       page.on('console', (m) => {
         if (m.type() === 'error') errors.push(m.text());
       });

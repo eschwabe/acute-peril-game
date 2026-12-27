@@ -1,13 +1,14 @@
-import type { Sfx } from './audio';
-
 export type SoundName =
   | 'alarm'
   | 'bossCharge'
   | 'bossLaser'
+  | 'dash'
+  | 'dashReady'
   | 'explode'
   | 'gameOver'
   | 'multiplierUp'
   | 'shard'
+  | 'shoot'
   | 'spawn'
   | 'start'
   | 'upgrade'
@@ -42,8 +43,20 @@ export type Effect =
   /** The score multiplier changed. */
   | ['multiplier', value: number, up: boolean];
 
-export function playSound(sfx: Sfx, name: SoundName, value = 0): void {
-  if (name === 'explode') sfx.explode(value > 0);
-  else if (name === 'shard') sfx.shard(value);
-  else sfx[name]();
+/** Where the game's effects go. */
+export interface Cues {
+  /** Show or play something for this player only. */
+  play(e: Effect): void;
+  /** Show or play something for a friend this browser hosts, and nobody else. */
+  send(e: Effect): void;
+  /** Show or play something for both players. */
+  show(e: Effect): void;
+}
+
+/** Effects of something a pilot did. A friend has already seen their own. */
+export function tell(cues: Cues, pilot: { remote: boolean }, ...effects: Effect[]): void {
+  for (const e of effects) {
+    if (pilot.remote) cues.play(e);
+    else cues.show(e);
+  }
 }

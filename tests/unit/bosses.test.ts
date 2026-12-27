@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { bossName, createBoss, type Boss, type BossHit } from '../../src/bosses';
-import { ARENA } from '../../src/config';
-import { FIELD } from '../../src/field';
+import { bossName, createBoss, type Boss, type BossHit } from '../../src/game/bosses';
+import { ARENA } from '../../src/game/config';
+import { FIELD } from '../../src/game/field';
 
 const levels = Array.from({ length: 10 }, (_, i) => i + 1);
 const player = { x: 300, y: 650 };
@@ -11,8 +11,12 @@ const recorder = () => {
   const seen = { shots: 0, summons: 0 };
   return {
     seen,
-    shoot: () => void seen.shots++,
-    summon: () => void seen.summons++,
+    shoot: () => {
+      seen.shots++;
+    },
+    summon: () => {
+      seen.summons++;
+    },
     sparks: () => {},
     sound: () => {},
     shake: () => {},

@@ -99,6 +99,8 @@ export class Room extends DurableObject<Env> {
   }
 
   webSocketClose(ws: WebSocket, code: number): void {
+    // Answer the close, or the player's browser waits seconds to hear it is done.
+    ws.close();
     this.leave(ws, code === CLOSE.quit);
   }
 

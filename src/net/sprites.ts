@@ -1,11 +1,11 @@
 import type { Graphics } from 'pixi.js';
-import { BOSS_SHAPES, type PartShape } from './bosses';
-import { POWERUP, SHARD, SHOT, WELL } from './config';
-import { ENEMIES, drawEnemy, type EnemyKind } from './enemies';
-import { drawEnemyShot } from './entities';
-import type { Sprite } from './net/frame';
-import { POWER_COLORS, POWER_KINDS, drawPowerUp, type PowerKind } from './powerups';
-import { drawShard } from './shards';
+import { BOSS_SHAPES, type PartShape } from '../game/bosses';
+import { POWERUP, SHARD, SHOT, WELL } from '../game/config';
+import { ENEMIES, drawEnemy, type EnemyKind } from '../game/enemies';
+import { drawEnemyShot } from '../game/entities';
+import type { Sprite } from './frame';
+import { POWER_COLORS, POWER_KINDS, drawPowerUp, type PowerKind } from '../game/powerups';
+import { drawShard } from '../game/shards';
 
 /** A kind of thing that the host moves, and how the guest draws it. */
 export interface SpriteKind {
@@ -23,31 +23,25 @@ export const SPRITE_KINDS: SpriteKind[] = [
   { type: 'well', radius: WELL.coreRadius, color: WELL.color },
   { type: 'shot', radius: SHOT.radius, color: SHOT.color, draw: drawEnemyShot },
   { type: 'shard', radius: SHARD.radius, color: 0, draw: drawShard },
-  ...POWER_KINDS.map(
-    (kind): SpriteKind => ({
-      type: 'pickup',
-      radius: POWERUP.radius,
-      color: POWER_COLORS[kind],
-      draw: () => drawPowerUp(kind),
-    }),
-  ),
-  ...(Object.keys(ENEMIES) as EnemyKind[]).map(
-    (kind): SpriteKind => ({
-      type: 'enemy',
-      radius: ENEMIES[kind].radius,
-      color: ENEMIES[kind].color,
-      draw: () => drawEnemy(kind),
-    }),
-  ),
-  ...BOSS_SHAPES.map(
-    (shape): SpriteKind => ({
-      type: 'part',
-      radius: shape.r,
-      color: shape.color,
-      draw: shape.draw,
-      shape,
-    }),
-  ),
+  ...POWER_KINDS.map((kind): SpriteKind => ({
+    type: 'pickup',
+    radius: POWERUP.radius,
+    color: POWER_COLORS[kind],
+    draw: () => drawPowerUp(kind),
+  })),
+  ...(Object.keys(ENEMIES) as EnemyKind[]).map((kind): SpriteKind => ({
+    type: 'enemy',
+    radius: ENEMIES[kind].radius,
+    color: ENEMIES[kind].color,
+    draw: () => drawEnemy(kind),
+  })),
+  ...BOSS_SHAPES.map((shape): SpriteKind => ({
+    type: 'part',
+    radius: shape.r,
+    color: shape.color,
+    draw: shape.draw,
+    shape,
+  })),
 ];
 
 const WELL_KIND = 0;

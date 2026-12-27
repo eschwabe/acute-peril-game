@@ -23,7 +23,7 @@ drawn in code, so there are no image assets.
 
 ## Play locally
 
-Requires Node.js 22.12 or newer.
+Requires Node.js 22.19 or newer.
 
 ```sh
 npm install
@@ -65,7 +65,7 @@ npm run build
 ```
 
 This writes a static site to `dist/`: an `index.html` plus an `assets/`
-folder. There is no server code, and every path is relative, so the folder
+folder. Single-player needs no server, and every path is relative, so the folder
 works from any location on any static host. `npm run preview` serves the
 build locally so you can check it first.
 
@@ -99,7 +99,8 @@ Notes:
 ## Two-player co-op
 
 Choose "Play with a friend" on the title screen, start a room, and send your
-friend the link or the code. The run starts when they join. The number in the
+friend the link or the code. The run starts when they join. A player who drops
+out can come back to the same run. The number in the
 bottom-left corner is the round trip between the two browsers.
 
 The host's browser runs the game. A small Cloudflare Worker (`server/`) gives
@@ -112,7 +113,7 @@ To play between devices on the same Wi-Fi, with no Cloudflare account, run:
 npm run dev:online
 ```
 
-It needs Node.js 22 or newer and prints an address to open on each device. On a
+It prints an address to open on each device. On a
 Mac, allow incoming connections if the firewall asks.
 
 To publish the game and the rooms to your Cloudflare account, run
@@ -133,6 +134,8 @@ somewhere else, build it with
 npm test                                 # unit tests for the game rules
 npx playwright install chromium webkit   # once, before the first test:e2e
 npm run test:e2e                         # plays the built game in real browsers
+npm run lint                             # Oxlint
+npm run format                           # formats the code with Prettier
 ```
 
 The end-to-end tests run the game in Chrome, in WebKit (Safari's engine) and at

@@ -1,6 +1,8 @@
 // Sound effects synthesized with the Web Audio API, so the game ships with no
 // audio files. The context starts on the first click, as browsers require.
 
+import type { SoundName } from '../game/effects';
+
 export class Sfx {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -175,9 +177,7 @@ export class Sfx {
 
   /** A bright climbing arpeggio for picking an upgrade. */
   upgrade(): void {
-    [523, 659, 784, 1047, 1319].forEach((f, i) =>
-      this.tone('triangle', f, f, 0.2, 0.12, i * 0.06),
-    );
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone('triangle', f, f, 0.2, 0.12, i * 0.06));
   }
 
   /** A deep swell as a gravity well opens. */
@@ -350,4 +350,10 @@ class Music {
     src.start(t, Math.random() * 0.5);
     src.stop(t + 0.05);
   }
+}
+
+export function playSound(sfx: Sfx, name: SoundName, value = 0): void {
+  if (name === 'explode') sfx.explode(value > 0);
+  else if (name === 'shard') sfx.shard(value);
+  else sfx[name]();
 }

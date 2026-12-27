@@ -1,6 +1,6 @@
 import { Graphics } from 'pixi.js';
-import { ARENA, COLORS } from './config';
-import { FIELD } from './field';
+import { ARENA, COLORS } from '../game/config';
+import { FIELD } from '../game/field';
 
 const SPACING = 40;
 const STIFFNESS = 28; // pull back toward rest position
@@ -135,8 +135,9 @@ export class WarpGrid {
         .rect(to.left, to.top, w - to.left - to.right, h - to.top - to.bottom)
         .stroke({ width: 3, color: COLORS.wall, alpha: 0.5 + 0.4 * Math.sin(time * 14) });
     }
-    gfx
-      .rect(left, top, right - left, bottom - top)
-      .stroke({ width: FIELD.closed ? 5 : 3, color: FIELD.closed ? COLORS.wall : COLORS.arenaEdge });
+    gfx.rect(left, top, right - left, bottom - top).stroke({
+      width: FIELD.closed ? 5 : 3,
+      color: FIELD.closed ? COLORS.wall : COLORS.arenaEdge,
+    });
   }
 }

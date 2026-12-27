@@ -138,7 +138,17 @@ export abstract class Boss {
     const gfx = shape.draw();
     const { r, contact, color } = shape;
     const p: Part = {
-      id: nextId(), shape, gfx, x: at.x, y: at.y, r, contact, hp, color, score, flash: 0,
+      id: nextId(),
+      shape,
+      gfx,
+      x: at.x,
+      y: at.y,
+      r,
+      contact,
+      hp,
+      color,
+      score,
+      flash: 0,
     };
     gfx.position.set(p.x, p.y);
     this.parts.push(p);
@@ -191,8 +201,10 @@ export abstract class Boss {
    */
   ram(from: Vec, to: Vec, radius: number, damage: number, already: Set<object>): BossHit[] {
     const hits: BossHit[] = [];
-    for (const p of [...this.parts]) {
-      if (p.hp <= 0 || p.shape.stops || already.has(p) || !pathHit(from, to, radius, p, p.r)) continue;
+    // Copied first, so pieces that break off are spared.
+    for (const p of this.parts.slice()) {
+      if (p.hp <= 0 || p.shape.stops || already.has(p) || !pathHit(from, to, radius, p, p.r))
+        continue;
       already.add(p);
       hits.push(this.damage(p, damage));
     }
@@ -222,7 +234,13 @@ export abstract class Boss {
   protected onDestroyed(_p: Part): void {}
 
   /** Fire a ring of evenly spaced orbs. */
-  protected ring(act: BossActions, at: Vec, count: number, offset: number, speed = SHOT.speed): void {
+  protected ring(
+    act: BossActions,
+    at: Vec,
+    count: number,
+    offset: number,
+    speed = SHOT.speed,
+  ): void {
     for (let i = 0; i < count; i++) {
       const a = offset + (i / count) * Math.PI * 2;
       act.shoot(at.x, at.y, Math.cos(a) * speed, Math.sin(a) * speed);
@@ -241,7 +259,6 @@ export abstract class Boss {
   protected beam(at: Vec, angle: number, width: number, live: boolean): Beam {
     return { x: at.x, y: at.y, angle, length: FIELD.reach(at, angle), width, live };
   }
-
 }
 
 const BEAM_COLOR = 0xff3b5c;
@@ -316,10 +333,7 @@ export function polygon(sides: number, r: number, rotation = 0): number[] {
 
 /** A neon outline with a faint fill. */
 export function outline(g: Graphics, points: number[], color: number, width = 4): Graphics {
-  return g
-    .poly(points, true)
-    .fill({ color, alpha: 0.15 })
-    .stroke({ width, color, join: 'round' });
+  return g.poly(points, true).fill({ color, alpha: 0.15 }).stroke({ width, color, join: 'round' });
 }
 
 /** Turn an angle toward another by at most `step`. */

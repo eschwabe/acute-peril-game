@@ -1,4 +1,5 @@
-import { decodeFrame, encodeFrame, shipAt, type Frame, type ShipState, type Sprite } from './frame';
+import { decodeFrame, encodeFrame, shipAt, type Frame, type Sprite } from './frame';
+import type { ShipState } from '../game/entities';
 import type { Link } from './link';
 import { Playback, type Moment } from './playback';
 import { SEND_RATE } from './protocol';
@@ -15,6 +16,8 @@ export class Peer<In, Out> {
   private unread: { time: number; info: In }[] = [];
   private lastAt = 0;
   private timer = 0;
+  /** Messages from the friend so far. */
+  received = 0;
 
   constructor(readonly link: Link) {
     link.onMessage = (data) => this.receive(decodeFrame<In>(data), performance.now());
@@ -24,6 +27,7 @@ export class Peer<In, Out> {
     this.frames.add(f, now);
     this.unread.push(f);
     this.lastAt = now;
+    this.received += 1;
     if (f.echo < 0) return;
     const lag = Math.max(0, now - f.echo - f.held);
     this.lag = this.lag === null ? lag : this.lag + (lag - this.lag) * 0.1;

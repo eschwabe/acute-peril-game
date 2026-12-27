@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chase, circlesHit, clamp, pathHit } from '../../src/math';
+import { chase, circlesHit, clamp, pathHit } from '../../src/game/math';
 
 describe('clamp', () => {
   it('keeps values inside the range', () => {

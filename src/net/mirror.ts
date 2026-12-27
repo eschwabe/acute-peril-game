@@ -1,7 +1,7 @@
 import { Graphics, type Container } from 'pixi.js';
-import { drawBeams, drawOrbits, type Beam, type PartShape } from './bosses';
-import type { Sprite } from './net/frame';
-import { mix, mixAngle, type Moment } from './net/playback';
+import { drawBeams, drawOrbits, type Beam, type PartShape } from '../game/bosses';
+import type { Sprite } from './frame';
+import { mix, mixAngle, type Moment } from './playback';
 import { SPRITE_KINDS, type SpriteKind } from './sprites';
 
 /** The guest's copy of one thing in the host's arena. */
@@ -59,7 +59,14 @@ export class Mirror {
       if (!c) {
         c = { ...s, kind, gfx: kind.draw(), radius: kind.radius };
         this.copies.set(s.id, c);
-        const layer = { pickup: pickups, shard: pickups, enemy: enemies, part: enemies, shot: shots, well: pickups };
+        const layer = {
+          pickup: pickups,
+          shard: pickups,
+          enemy: enemies,
+          part: enemies,
+          shot: shots,
+          well: pickups,
+        };
         layer[kind.type].addChild(c.gfx);
       }
       c.x = s.x;

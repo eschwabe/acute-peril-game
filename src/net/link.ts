@@ -62,7 +62,8 @@ export class Link {
     };
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       if (typeof data !== 'string') this.onMessage(data);
-      else this.become((JSON.parse(data) as RoomMessage).type === 'joined' ? 'together' : 'waiting');
+      else
+        this.become((JSON.parse(data) as RoomMessage).type === 'joined' ? 'together' : 'waiting');
     };
     socket.onclose = (e) => this.dropped(e.code);
   }
@@ -88,7 +89,7 @@ export class Link {
   /** Replace a connection that has gone quiet, as after a phone was locked. */
   renew(): void {
     if (this.state !== 'together' && this.state !== 'waiting') return;
-    this.abandon();
+    this.abandon(1000);
     this.lostAt = performance.now();
     this.become('lost');
     this.open();
@@ -102,14 +103,14 @@ export class Link {
 
   /** Leave on purpose. */
   close(): void {
-    this.abandon();
+    this.abandon(CLOSE.quit);
     this.become('closed');
   }
 
-  private abandon(): void {
+  private abandon(code: number): void {
     clearTimeout(this.timer);
     this.socket.onopen = this.socket.onmessage = this.socket.onclose = null;
-    this.socket.close(this.state === 'closed' ? 1000 : CLOSE.quit);
+    this.socket.close(code);
   }
 
   private become(state: LinkState): void {

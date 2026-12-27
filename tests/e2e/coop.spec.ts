@@ -3,7 +3,32 @@ import { expect, info, test, until } from './peril';
 
 const ONLINE = 'http://localhost:8787';
 
+type Wires = Window & { sockets: WebSocket[]; offline: boolean };
+
+/** Break a page's connection. It can't come back until `reconnect`, if `stay` is set. */
+const cut = (page: Page, stay = false): Promise<void> =>
+  page.evaluate((offline) => {
+    const wires = window as unknown as Wires;
+    wires.offline = offline;
+    wires.sockets.at(-1)!.close();
+  }, stay);
+
+const reconnect = (page: Page): Promise<void> =>
+  page.evaluate(() => {
+    (window as unknown as Wires).offline = false;
+  });
+
 async function open(page: Page, query = ''): Promise<void> {
+  await page.addInitScript(() => {
+    const wires = window as unknown as Wires;
+    wires.sockets = [];
+    window.WebSocket = class extends WebSocket {
+      constructor(url: string | URL) {
+        super(wires.offline ? 'ws://localhost:1' : url);
+        wires.sockets.push(this);
+      }
+    };
+  });
   await page.goto(`${ONLINE}/${query}`);
   await page.waitForFunction(() => !!window.__peril);
 }
@@ -47,20 +72,21 @@ test('two players join by code, see each other fly, and part', async ({ page, co
   await until(page, "the guest's ship moves", (i) => i.crew[1].x > 1200);
   await guest.keyboard.up('KeyD');
 
-  // The guest leaves, and the same room takes another.
+  // The guest leaves, and the same room takes another into the run.
   await guest.close();
-  await expect(page.getByText('Your friend left')).toBeVisible();
+  await until(page, 'the run waits', (i) => i.state === 'paused' && i.net!.state === 'waiting');
   const second = await context.newPage();
   await open(second, `?room=${code}`);
-  await until(second, 'a second friend joins', (i) => i.state === 'playing');
+  await until(second, 'a second friend joins', (i) => i.state === 'paused');
 
   // A third player is turned away.
   const third = await context.newPage();
   await open(third, `?room=${code}`);
   await expect(third.getByText('already has two players')).toBeVisible();
 
-  // The host leaving ends it for the guest.
-  await page.close();
+  // The host quitting ends it for the guest.
+  await page.keyboard.press('KeyQ');
+  await until(page, 'the host is on the title screen', (i) => i.state === 'title');
   await expect(second.getByText('Your friend left')).toBeVisible();
 });
 
@@ -79,8 +105,15 @@ test("the guest fights in the host's arena", async ({ page, context }) => {
 
   // The guest's bomb goes off for both, and only the guest's is used up.
   await guest.keyboard.press('Space');
-  for (const [p, me] of [[page, 0], [guest, 1]] as const) {
-    await until(p, 'one bomb is spent', (i) => i.crew[1 - me].bombs === 0 && i.crew[me].bombs === 1);
+  for (const [p, me] of [
+    [page, 0],
+    [guest, 1],
+  ] as const) {
+    await until(
+      p,
+      'one bomb is spent',
+      (i) => i.crew[1 - me].bombs === 0 && i.crew[me].bombs === 1,
+    );
   }
 });
 
@@ -109,16 +142,93 @@ test('either player pauses, and each picks an upgrade after a boss', async ({ pa
   const before = (await info(page)).crew[1].upgrades;
   // Cards can only be picked once the screen has been up for a moment.
   const pick = (p: Page) => p.keyboard.press('Digit1');
-  await expect.poll(async () => {
-    await pick(guest);
-    await pick(page);
-    return (await info(page)).state;
-  }).toBe('playing');
-  await until(guest, 'the next level starts for both', (i) => i.state === 'playing' && i.level === 5);
+  await expect
+    .poll(async () => {
+      await pick(guest);
+      await pick(page);
+      return (await info(page)).state;
+    })
+    .toBe('playing');
+  await until(
+    guest,
+    'the next level starts for both',
+    (i) => i.state === 'playing' && i.level === 5,
+  );
   const [h, g] = [await info(page), await info(guest)];
   expect(g.crew[0].upgrades).toEqual(h.crew[1].upgrades);
   expect(g.crew[1].upgrades).toEqual(h.crew[0].upgrades);
   expect(h.crew[1].upgrades).not.toEqual(before);
+});
+
+test('a guest who drops out gets back into the run', async ({ page, context }) => {
+  const guest = await together(page, context);
+  await page.evaluate(() => window.__peril.upgradeFriend('wingman'));
+  await until(guest, 'the guest has a wingman', (i) => i.crew[0].wingmen === 1);
+  await cut(guest, true);
+  for (const p of [page, guest]) await until(p, 'the run waits', (i) => i.state === 'paused');
+
+  // The host goes on alone.
+  await page.keyboard.press('KeyP');
+  await until(page, 'the host is alone', (i) => i.state === 'playing' && i.crew.length === 1);
+  await page.evaluate(() => window.__peril.spawn('seeker', 60, 60));
+  await page.evaluate(() => window.__peril.killAll());
+  const { score } = await info(page);
+  expect(score).toBeGreaterThan(0);
+
+  // Back again, with the same score and upgrades.
+  await reconnect(guest);
+  for (const [p, me] of [
+    [page, 0],
+    [guest, 1],
+  ] as const) {
+    await until(
+      p,
+      'both are in the run',
+      (i) => i.state === 'playing' && i.score >= score && i.crew[1 - me]?.wingmen === 1,
+    );
+  }
+});
+
+test('a host who drops out keeps the run and the guest', async ({ page, context }) => {
+  const guest = await together(page, context);
+  const { code } = (await info(page)).net!;
+  await page.evaluate(() => window.__peril.goTo(2));
+  await until(guest, 'the guest is there', (i) => i.level === 2);
+  await cut(page);
+  await until(guest, 'the guest waits', (i) => i.state === 'paused');
+  await until(page, 'the host is back', (i) => i.net!.state === 'together');
+  expect((await info(page)).net!.code).toBe(code);
+  await expect
+    .poll(async () => {
+      if ((await info(guest)).state === 'paused') await guest.keyboard.press('KeyP');
+      return (await info(guest)).state;
+    })
+    .toBe('playing');
+  for (const p of [page, guest]) {
+    await until(p, 'the run goes on', (i) => i.level === 2 && i.crew.length === 2);
+  }
+});
+
+test("nobody can take a seat that is someone else's", async ({ page, context }) => {
+  await together(page, context);
+  const { code } = (await info(page)).net!;
+  const refused = await page.evaluate(
+    (room) =>
+      Promise.all(
+        ['host', 'guest'].map(
+          (role) =>
+            new Promise<number>((resolve) => {
+              const ws = new WebSocket(
+                `ws://${location.host}/api/rooms/${room}?role=${role}&key=wrong`,
+              );
+              ws.onclose = (e) => resolve(e.code);
+            }),
+        ),
+      ),
+    code,
+  );
+  expect(refused).toEqual([4003, 4002]);
+  expect((await info(page)).net!.state).toBe('together');
 });
 
 test('the crew loses its shared lives, then plays again', async ({ page, context }) => {

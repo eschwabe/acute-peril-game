@@ -1,4 +1,4 @@
-import { CODE_LENGTH, parseCode } from './net/protocol';
+import { CODE_LENGTH, parseCode } from './protocol';
 
 const CSS = `
 .lobby {
@@ -106,7 +106,10 @@ export class Lobby {
   }
 
   showConnecting(): void {
-    this.show(heading('Connecting...'), button('Cancel', () => this.actions.cancel()));
+    this.show(
+      heading('Connecting...'),
+      button('Cancel', () => this.actions.cancel()),
+    );
   }
 
   showWaiting(code: string, note = ''): void {

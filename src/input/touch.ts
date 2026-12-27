@@ -4,7 +4,7 @@
 // touch, so mouse and keyboard players never see any of it.
 
 import { Container, Graphics, Text } from 'pixi.js';
-import { COLORS } from './config';
+import { COLORS } from '../game/config';
 
 export type ButtonId = 'pause' | 'mute' | 'music' | 'bomb' | 'dash' | 'quit';
 
@@ -295,7 +295,11 @@ export class TouchControls {
    * Place everything for a new screen size. `top`/`right`/`bottom`/`left` are
    * the safe-area insets.
    */
-  layout(w: number, h: number, inset: { top: number; right: number; bottom: number; left: number }): void {
+  layout(
+    w: number,
+    h: number,
+    inset: { top: number; right: number; bottom: number; left: number },
+  ): void {
     this.w = w;
     this.radius = Math.max(44, Math.min(70, Math.min(w, h) * 0.13));
     const small = 20;
@@ -346,15 +350,38 @@ export class TouchControls {
     const g = this.sticksGfx.clear();
     if (this.sticksEnabled) {
       // Faint hints show where the sticks go until each one has been used.
-      if (!this.move && !this.usedMove) this.ring(g, this.hintMove.x, this.hintMove.y, null, MOVE_COLOR, 0.35 + 0.15 * Math.sin(time * 3));
-      if (!this.aim && !this.usedAim) this.ring(g, this.hintAim.x, this.hintAim.y, null, AIM_COLOR, 0.35 + 0.15 * Math.sin(time * 3));
+      if (!this.move && !this.usedMove)
+        this.ring(
+          g,
+          this.hintMove.x,
+          this.hintMove.y,
+          null,
+          MOVE_COLOR,
+          0.35 + 0.15 * Math.sin(time * 3),
+        );
+      if (!this.aim && !this.usedAim)
+        this.ring(
+          g,
+          this.hintAim.x,
+          this.hintAim.y,
+          null,
+          AIM_COLOR,
+          0.35 + 0.15 * Math.sin(time * 3),
+        );
       if (this.move) this.ring(g, this.move.ox, this.move.oy, this.move, MOVE_COLOR, 1);
       if (this.aim) this.ring(g, this.aim.ox, this.aim.oy, this.aim, AIM_COLOR, 1);
     }
     for (const b of this.buttons.values()) this.drawButton(b);
   }
 
-  private ring(g: Graphics, x: number, y: number, thumb: Stick | null, color: number, alpha: number): void {
+  private ring(
+    g: Graphics,
+    x: number,
+    y: number,
+    thumb: Stick | null,
+    color: number,
+    alpha: number,
+  ): void {
     const r = this.radius;
     // A wide faint stroke under a thin bright one reads as a neon glow.
     g.circle(x, y, r)
@@ -377,8 +404,7 @@ export class TouchControls {
     b.root.visible = b.visible;
     if (!b.visible) return;
     b.root.position.set(b.x, b.y);
-    const color =
-      b.id === 'bomb' ? COLORS.text : b.id === 'dash' ? COLORS.dash : BUTTON_COLOR;
+    const color = b.id === 'bomb' ? COLORS.text : b.id === 'dash' ? COLORS.dash : BUTTON_COLOR;
     const dim = (b.id === 'bomb' || b.id === 'dash') && !b.on ? 0.35 : 1;
     const a = (b.held ? 1 : 0.7) * dim;
     if (b.id === 'quit') {
@@ -386,29 +412,63 @@ export class TouchControls {
     } else {
       g.circle(0, 0, b.r);
     }
-    g.fill(b.held ? { color, alpha: 0.3 } : { color: COLORS.background, alpha: 0.5 })
-      .stroke({ width: 2, color, alpha: a });
+    g.fill(b.held ? { color, alpha: 0.3 } : { color: COLORS.background, alpha: 0.5 }).stroke({
+      width: 2,
+      color,
+      alpha: a,
+    });
     const s = b.r / 20;
     const line = { width: 2, color, alpha: a, cap: 'round', join: 'round' } as const;
     switch (b.id) {
       case 'pause':
-        g.rect(-6 * s, -7 * s, 4 * s, 14 * s).rect(2 * s, -7 * s, 4 * s, 14 * s).fill({ color, alpha: a });
+        g.rect(-6 * s, -7 * s, 4 * s, 14 * s)
+          .rect(2 * s, -7 * s, 4 * s, 14 * s)
+          .fill({ color, alpha: a });
         break;
       case 'mute':
         // Speaker, with sound waves when on and a cross when muted.
-        g.poly([-9 * s, -4 * s, -4 * s, -4 * s, 2 * s, -9 * s, 2 * s, 9 * s, -4 * s, 4 * s, -9 * s, 4 * s], true).fill({ color, alpha: a });
+        g.poly(
+          [
+            -9 * s,
+            -4 * s,
+            -4 * s,
+            -4 * s,
+            2 * s,
+            -9 * s,
+            2 * s,
+            9 * s,
+            -4 * s,
+            4 * s,
+            -9 * s,
+            4 * s,
+          ],
+          true,
+        ).fill({ color, alpha: a });
         if (b.on) {
           g.arc(2 * s, 0, 5 * s, -0.9, 0.9).stroke(line);
           g.arc(2 * s, 0, 9 * s, -0.9, 0.9).stroke(line);
         } else {
-          g.moveTo(5 * s, -4 * s).lineTo(11 * s, 4 * s).moveTo(11 * s, -4 * s).lineTo(5 * s, 4 * s).stroke(line);
+          g.moveTo(5 * s, -4 * s)
+            .lineTo(11 * s, 4 * s)
+            .moveTo(11 * s, -4 * s)
+            .lineTo(5 * s, 4 * s)
+            .stroke(line);
         }
         break;
       case 'music':
         // A pair of beamed eighth notes, struck through when off.
-        g.circle(-5 * s, 6 * s, 3 * s).circle(6 * s, 4 * s, 3 * s).fill({ color, alpha: a });
-        g.moveTo(-2 * s, 6 * s).lineTo(-2 * s, -7 * s).lineTo(9 * s, -9 * s).lineTo(9 * s, 4 * s).stroke(line);
-        if (!b.on) g.moveTo(-11 * s, 11 * s).lineTo(11 * s, -11 * s).stroke({ ...line, width: 2.5 });
+        g.circle(-5 * s, 6 * s, 3 * s)
+          .circle(6 * s, 4 * s, 3 * s)
+          .fill({ color, alpha: a });
+        g.moveTo(-2 * s, 6 * s)
+          .lineTo(-2 * s, -7 * s)
+          .lineTo(9 * s, -9 * s)
+          .lineTo(9 * s, 4 * s)
+          .stroke(line);
+        if (!b.on)
+          g.moveTo(-11 * s, 11 * s)
+            .lineTo(11 * s, -11 * s)
+            .stroke({ ...line, width: 2.5 });
         break;
       case 'bomb': {
         // Four-point star, like the bomb icon in the HUD.
@@ -427,7 +487,9 @@ export class TouchControls {
       case 'dash': {
         // Double chevron, with the rim filling up as the dash recharges.
         for (const x of [-7 * s, 2 * s]) {
-          g.moveTo(x, -7 * s).lineTo(x + 7 * s, 0).lineTo(x, 7 * s);
+          g.moveTo(x, -7 * s)
+            .lineTo(x + 7 * s, 0)
+            .lineTo(x, 7 * s);
         }
         g.stroke({ ...line, width: 3 });
         if (!b.on && b.count > 0) {
