@@ -5,6 +5,8 @@ on:
   pull_request:
   push:
     branches: [main]
+  # Lets a monthly run check that CI still works when the repository is quiet.
+  workflow_dispatch:
 
 permissions:
   contents: read

@@ -23,7 +23,7 @@ drawn in code, so there are no image assets.
 
 ## Play locally
 
-Requires Node.js 20 or newer.
+Requires Node.js 22.12 or newer.
 
 ```sh
 npm install
