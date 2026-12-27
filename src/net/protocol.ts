@@ -21,15 +21,20 @@ export function newCode(): string {
 
 /** Why the room closed a connection. Browsers only show codes from 4000 up. */
 export const CLOSE = {
+  /** The player left on purpose. */
+  quit: 4000,
   /** There is no host in a room with this code. */
   noRoom: 4001,
   /** The room already has two players. */
   full: 4002,
   /** Another host has this code. */
   taken: 4003,
+  /** The host ended the room on purpose. */
   hostLeft: 4004,
   /** Too many messages, or one that is too big. */
   flood: 4005,
+  /** The same player connected again, so this connection is out of date. */
+  replaced: 4006,
 } as const;
 
 /** Biggest message the room passes on, in bytes. */
