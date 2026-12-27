@@ -141,9 +141,18 @@ to the other. Each step is its own pull request.
    upgrades.
 3. **Playable co-op** (done): enemies, shots, bosses, hazards and score sent from the
    host to the guest, with a lobby on the title screen.
-4. **Rough edges** (in review): dropped connections, players leaving, phones locking, and
+4. **Rough edges** (done): dropped connections, players leaving, phones locking, and
    reaching the free hosting limit.
 5. **Direct connections** between the browsers, if lag or usage calls for it.
+
+## Play stats (in review)
+
+- The game reports visits, runs, scores and play time to the co-op Worker, which
+  keeps them in a free Cloudflare D1 database. A private page shows them.
+- Players are told apart by a random ID in the browser. No personal details.
+- Each report repeats the whole state of the visit and run, so a lost one does
+  little harm. The game never waits for an answer.
+- Waiting for the Cloudflare account to be connected; the README has the steps.
 
 ## Future features
 

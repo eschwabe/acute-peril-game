@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Acute Peril stats</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #0d0d0d;
+        --card: #1a1a19;
+        --line: #383835;
+        --text: #fff;
+        --quiet: #c3c2b7;
+        --bar: #3987e5;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        max-width: 1000px;
+        padding: 20px 16px 48px;
+        background: var(--page);
+        color: var(--text);
+        font:
+          15px/1.5 system-ui,
+          sans-serif;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+      }
+      h2 {
+        margin: 0 0 12px;
+        font-size: 16px;
+      }
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+      }
+      button,
+      input,
+      select {
+        min-height: 40px;
+        padding: 0 12px;
+        color: inherit;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font: inherit;
+        font-size: 16px;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      #problem {
+        margin: 0 0 16px;
+      }
+      section {
+        margin-top: 16px;
+        padding: 16px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      #tiles {
+        display: grid;
+        grid-template-columns: repeat(2, 1fr);
+        gap: 12px;
+        margin: 0;
+      }
+      @media (min-width: 700px) {
+        #tiles {
+          grid-template-columns: repeat(4, 1fr);
+        }
+      }
+      #tiles div {
+        padding: 12px 16px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      dt,
+      .note {
+        color: var(--quiet);
+        font-size: 13px;
+      }
+      dd {
+        margin: 0;
+        font-size: 24px;
+        font-weight: 600;
+      }
+      #chart {
+        position: relative;
+        display: flex;
+        gap: 2px;
+        height: 180px;
+        border-bottom: 1px solid var(--line);
+      }
+      #chart button {
+        display: flex;
+        flex: 1;
+        align-items: flex-end;
+        justify-content: center;
+        min-width: 0;
+        min-height: 0;
+        padding: 0;
+        background: none;
+        border: 0;
+        border-radius: 0;
+      }
+      #chart button:hover,
+      #chart button:focus-visible {
+        background: #ffffff14;
+        outline: none;
+      }
+      #chart i {
+        width: 100%;
+        max-width: 24px;
+        background: var(--bar);
+        border-radius: 4px 4px 0 0;
+      }
+      #ends {
+        display: flex;
+        justify-content: space-between;
+      }
+      .scroll {
+        max-height: 420px;
+        overflow: auto;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+      th,
+      td {
+        padding: 6px 20px 6px 0;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        position: sticky;
+        top: 0;
+        color: var(--quiet);
+        background: var(--card);
+        font-size: 13px;
+        font-weight: 500;
+      }
+      .number {
+        text-align: right;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>Acute Peril stats</h1>
+      <select id="days" aria-label="Period" hidden>
+        <option value="7">Last 7 days</option>
+        <option value="30" selected>Last 30 days</option>
+        <option value="90">Last 90 days</option>
+        <option value="0">All time</option>
+      </select>
+    </header>
+    <p id="problem" role="alert" hidden></p>
+    <form id="login" hidden>
+      <input
+        id="key"
+        type="password"
+        aria-label="Password"
+        placeholder="Password"
+        autocomplete="current-password"
+        required
+      />
+      <button>Show stats</button>
+    </form>
+    <main id="stats" hidden>
+      <dl id="tiles"></dl>
+      <section>
+        <h2 id="chart-title"></h2>
+        <div id="chart"></div>
+        <div id="ends" class="note"><span></span><span></span></div>
+        <p id="detail" class="note" aria-live="polite"></p>
+      </section>
+      <section>
+        <h2 id="by-title"></h2>
+        <div class="scroll"><table id="by-day"></table></div>
+      </section>
+      <section>
+        <h2>Latest runs</h2>
+        <div class="scroll"><table id="runs"></table></div>
+      </section>
+      <section>
+        <h2>Latest visits</h2>
+        <div class="scroll"><table id="visits"></table></div>
+      </section>
+      <p class="note">
+        A player is a browser, so one person on a phone and a computer counts as two. A visit's end
+        is when the game was last heard from.
+      </p>
+    </main>
+    <script type="module">
+      const KEY = 'acute-peril.stats-key';
+      const $ = (id) => document.getElementById(id);
+      const number = (n) => Math.round(n ?? 0).toLocaleString();
+      const time = (ms) =>
+        new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+      function duration(seconds) {
+        const s = Math.round(seconds ?? 0);
+        if (s < 60) return `${s} s`;
+        const m = Math.round(s / 60);
+        return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+      }
+
+      // Everything is added as text, as anyone can send the game's reports.
+      function element(tag, text = '', className = '') {
+        const e = document.createElement(tag);
+        e.textContent = text;
+        e.className = className;
+        return e;
+      }
+
+      /** `columns` are [heading, how to show a row, whether it is a number]. */
+      function fill(table, columns, rows) {
+        const head = document.createElement('tr');
+        for (const [name, , right] of columns) {
+          head.append(element('th', name, right ? 'number' : ''));
+        }
+        const lines = rows.map((row) => {
+          const line = document.createElement('tr');
+          for (const [, show, right] of columns) {
+            line.append(element('td', show(row), right ? 'number' : ''));
+          }
+          return line;
+        });
+        if (!rows.length) lines.push(element('tr', 'Nothing yet'));
+        table.replaceChildren(head, ...lines);
+      }
+
+      /** Every day or month from the first to today, also those without visits. */
+      function calendar(stats, days) {
+        const found = new Map();
+        for (const row of [...stats.visitDays, ...stats.runDays]) {
+          found.set(row.day, { ...found.get(row.day), ...row });
+        }
+        const list = [];
+        const pad = (n) => String(n).padStart(2, '0');
+        const now = new Date();
+        const first = [...found.keys()].sort()[0];
+        for (let i = 0; days ? i < days : i < 1200; i++) {
+          // Noon, so that a change of the clocks doesn't skip a day.
+          const d = days
+            ? new Date(now.getFullYear(), now.getMonth(), now.getDate() - i, 12)
+            : new Date(now.getFullYear(), now.getMonth() - i, 1, 12);
+          const day =
+            `${d.getFullYear()}-${pad(d.getMonth() + 1)}` + (days ? `-${pad(d.getDate())}` : '');
+          const label = d.toLocaleDateString(
+            [],
+            days ? { month: 'short', day: 'numeric' } : { month: 'short', year: 'numeric' },
+          );
+          list.unshift({
+            sessions: 0,
+            players: 0,
+            runs: 0,
+            played: 0,
+            best: 0,
+            ...found.get(day),
+            label,
+          });
+          if (!days && (!first || day <= first)) break;
+        }
+        return list;
+      }
+
+      function draw(stats, days) {
+        const t = stats.totals;
+        const tiles = [
+          ['Players', number(t.players)],
+          ['Visits', number(t.sessions)],
+          ['Runs', number(t.runs)],
+          ['Co-op runs', number(t.coop)],
+          ['Play time', duration(t.played)],
+          ['Best score', number(t.best)],
+          ['Average score', number(t.average)],
+          ['Highest level', number(t.level)],
+        ];
+        $('tiles').replaceChildren(
+          ...tiles.map(([name, value]) => {
+            const tile = document.createElement('div');
+            tile.append(element('dt', name), element('dd', value));
+            return tile;
+          }),
+        );
+
+        const unit = days ? 'day' : 'month';
+        const list = calendar(stats, days);
+        const most = Math.max(...list.map((d) => d.runs), 1);
+        const say = (d) =>
+          `${d.label}: ${number(d.runs)} runs, ${number(d.players)} players, ` +
+          `${number(d.sessions)} visits, ${duration(d.played)} played`;
+        $('chart-title').textContent = `Runs per ${unit}`;
+        $('detail').textContent =
+          `The busiest ${unit} had ${number(Math.max(...list.map((d) => d.runs)))}.`;
+        $('chart').replaceChildren(
+          ...list.map((d) => {
+            const bar = document.createElement('button');
+            const mark = document.createElement('i');
+            mark.style.height = `${(d.runs / most) * 100}%`;
+            if (d.runs) mark.style.minHeight = '2px';
+            bar.type = 'button';
+            bar.title = say(d);
+            bar.setAttribute('aria-label', say(d));
+            for (const event of ['pointerenter', 'focus', 'click']) {
+              bar.addEventListener(event, () => ($('detail').textContent = say(d)));
+            }
+            bar.append(mark);
+            return bar;
+          }),
+        );
+        $('ends').firstElementChild.textContent = list[0].label;
+        $('ends').lastElementChild.textContent = list.length > 1 ? list.at(-1).label : '';
+
+        $('by-title').textContent = days ? 'Day by day' : 'Month by month';
+        fill(
+          $('by-day'),
+          [
+            [days ? 'Day' : 'Month', (d) => d.label],
+            ['Players', (d) => number(d.players), true],
+            ['Visits', (d) => number(d.sessions), true],
+            ['Runs', (d) => number(d.runs), true],
+            ['Play time', (d) => duration(d.played), true],
+            ['Best score', (d) => number(d.best), true],
+          ],
+          list.filter((d) => d.sessions || d.runs).reverse(),
+        );
+        const modes = { solo: 'Solo', host: 'Co-op, host', guest: 'Co-op, guest' };
+        const endings = { over: 'Game over', quit: 'Quit' };
+        fill(
+          $('runs'),
+          [
+            ['Started', (r) => time(r.started)],
+            ['Player', (r) => r.player],
+            ['Mode', (r) => modes[r.mode]],
+            ['Score', (r) => number(r.score), true],
+            ['Level', (r) => number(r.level), true],
+            ['Play time', (r) => duration(r.played), true],
+            ['Ended', (r) => endings[r.ending] ?? 'Not reported'],
+          ],
+          stats.recentRuns,
+        );
+        fill(
+          $('visits'),
+          [
+            ['Started', (v) => time(v.started)],
+            ['Last heard from', (v) => time(v.seen)],
+            ['Length', (v) => duration((v.seen - v.started) / 1000), true],
+            ['Player', (v) => v.player],
+          ],
+          stats.recentVisits,
+        );
+      }
+
+      function showLogin(problem) {
+        $('problem').textContent = problem;
+        $('problem').hidden = !problem;
+        $('login').hidden = false;
+        $('stats').hidden = $('days').hidden = true;
+      }
+
+      async function load() {
+        const key = localStorage.getItem(KEY);
+        if (!key) return showLogin('');
+        const days = Number($('days').value);
+        let answer;
+        try {
+          const response = await fetch(
+            `/api/stats?days=${days}&offset=${-new Date().getTimezoneOffset()}`,
+            // Headers only take plain letters, and a password may have others.
+            { headers: { Authorization: `Bearer ${encodeURIComponent(key)}` } },
+          );
+          answer = await response.json();
+          if (response.status === 401) localStorage.removeItem(KEY);
+        } catch {
+          answer = { problem: "Couldn't reach the stats service. Try again in a moment." };
+        }
+        if (answer.problem) return showLogin(answer.problem);
+        $('problem').hidden = $('login').hidden = true;
+        $('stats').hidden = $('days').hidden = false;
+        draw(answer, days);
+      }
+
+      $('login').addEventListener('submit', (e) => {
+        e.preventDefault();
+        localStorage.setItem(KEY, $('key').value);
+        $('key').value = '';
+        load();
+      });
+      $('days').addEventListener('change', load);
+      load();
+    </script>
+  </body>
+</html>

@@ -5,7 +5,7 @@ const CI = !!process.env.CI;
 // `npm run test:e2e` builds the game twice into `dist-e2e`: `release` is what
 // players get, and `test` is the same game plus the `window.__peril` helpers.
 const PORT = 4173;
-// The room service, serving the `test` build too.
+// The rooms and stats, serving the `test` build too.
 const ONLINE_PORT = 8787;
 
 // CI machines have no GPU, so a small window keeps the frame rate usable.
@@ -51,7 +51,7 @@ export default defineConfig({
       reuseExistingServer: !CI,
     },
     {
-      command: `npx wrangler dev --assets dist-e2e/test --port ${ONLINE_PORT}`,
+      command: `npx wrangler dev --env local --assets dist-e2e/test --port ${ONLINE_PORT}`,
       port: ONLINE_PORT,
       env: { WRANGLER_SEND_METRICS: 'false' },
       reuseExistingServer: !CI,
