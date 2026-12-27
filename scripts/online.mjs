@@ -19,7 +19,8 @@ const addresses = Object.values(networkInterfaces())
 function showAddresses() {
   console.log('\n  Open this on each device on the same Wi-Fi:\n');
   for (const url of addresses) console.log(`    ${url}`);
-  if (!addresses.length) console.log(`    No network found. On this computer: http://localhost:${PORT}`);
+  if (!addresses.length)
+    console.log(`    No network found. On this computer: http://localhost:${PORT}`);
   console.log('\n  Press Ctrl+C to stop.\n');
 }
 

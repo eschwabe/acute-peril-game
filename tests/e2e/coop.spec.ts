@@ -79,8 +79,15 @@ test("the guest fights in the host's arena", async ({ page, context }) => {
 
   // The guest's bomb goes off for both, and only the guest's is used up.
   await guest.keyboard.press('Space');
-  for (const [p, me] of [[page, 0], [guest, 1]] as const) {
-    await until(p, 'one bomb is spent', (i) => i.crew[1 - me].bombs === 0 && i.crew[me].bombs === 1);
+  for (const [p, me] of [
+    [page, 0],
+    [guest, 1],
+  ] as const) {
+    await until(
+      p,
+      'one bomb is spent',
+      (i) => i.crew[1 - me].bombs === 0 && i.crew[me].bombs === 1,
+    );
   }
 });
 
@@ -109,12 +116,18 @@ test('either player pauses, and each picks an upgrade after a boss', async ({ pa
   const before = (await info(page)).crew[1].upgrades;
   // Cards can only be picked once the screen has been up for a moment.
   const pick = (p: Page) => p.keyboard.press('Digit1');
-  await expect.poll(async () => {
-    await pick(guest);
-    await pick(page);
-    return (await info(page)).state;
-  }).toBe('playing');
-  await until(guest, 'the next level starts for both', (i) => i.state === 'playing' && i.level === 5);
+  await expect
+    .poll(async () => {
+      await pick(guest);
+      await pick(page);
+      return (await info(page)).state;
+    })
+    .toBe('playing');
+  await until(
+    guest,
+    'the next level starts for both',
+    (i) => i.state === 'playing' && i.level === 5,
+  );
   const [h, g] = [await info(page), await info(guest)];
   expect(g.crew[0].upgrades).toEqual(h.crew[1].upgrades);
   expect(g.crew[1].upgrades).toEqual(h.crew[0].upgrades);

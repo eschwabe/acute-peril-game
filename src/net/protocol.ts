@@ -10,7 +10,8 @@ export const CODE_LENGTH = 5;
 /** Tidy up a typed room code, or null if it can't be one. */
 export function parseCode(text: string): string | null {
   const code = text.trim().toUpperCase();
-  const valid = code.length === CODE_LENGTH && Array.from(code).every((c) => CODE_CHARS.includes(c));
+  const valid =
+    code.length === CODE_LENGTH && Array.from(code).every((c) => CODE_CHARS.includes(c));
   return valid ? code : null;
 }
 

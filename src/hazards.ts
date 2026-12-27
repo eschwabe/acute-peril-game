@@ -35,7 +35,12 @@ export class GravityWell {
   ) {
     const r = WELL.coreRadius;
     const color = WELL.color;
-    this.core.circle(0, 0, r).fill(0x000000).stroke({ width: 4, color }).circle(0, 0, r * 0.35).fill(0xffffff);
+    this.core
+      .circle(0, 0, r)
+      .fill(0x000000)
+      .stroke({ width: 4, color })
+      .circle(0, 0, r * 0.35)
+      .fill(0xffffff);
     // Three trailing arms that wind in toward the core.
     for (let arm = 0; arm < 3; arm++) {
       for (let i = 0; i <= 14; i++) {

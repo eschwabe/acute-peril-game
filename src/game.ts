@@ -1,8 +1,34 @@
 import { Application, BlurFilter, Container, Graphics, Rectangle, Text } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { Sfx } from './audio';
-import { beamHits, bossName, bossSpec, createBoss, partHit, type Boss, type BossHit, type BossSound } from './bosses';
-import { ARENA, BOMB, BULLET, COLORS, CREW, DASH, ENEMY, FX, LEVELS, PLAYER, POWERUP, SHARD, UPGRADE, WALLS, WAVES, WELL } from './config';
+import {
+  beamHits,
+  bossName,
+  bossSpec,
+  createBoss,
+  partHit,
+  type Boss,
+  type BossHit,
+  type BossSound,
+} from './bosses';
+import {
+  ARENA,
+  BOMB,
+  BULLET,
+  COLORS,
+  CREW,
+  DASH,
+  ENEMY,
+  FX,
+  LEVELS,
+  PLAYER,
+  POWERUP,
+  SHARD,
+  UPGRADE,
+  WALLS,
+  WAVES,
+  WELL,
+} from './config';
 import { readSteering, screenToArena, type Steering } from './controls';
 import { isNews, noNews, pilotState, type GuestInfo, type HostInfo, type PilotState } from './coop';
 import { playSound, type Effect, type SoundName } from './effects';
@@ -185,7 +211,10 @@ export class Game {
   private readonly netText: Text;
 
   /** `room` is the code from a friend's link, or empty. */
-  constructor(private readonly app: Application, room = '') {
+  constructor(
+    private readonly app: Application,
+    room = '',
+  ) {
     this.lobby = new Lobby({
       open: () => this.openLobby(),
       host: () => this.connect(Link.host()),
@@ -343,7 +372,14 @@ export class Game {
     );
     this.overlay.addChild(this.overlayDim, this.overlayContent);
 
-    app.stage.addChild(this.world, this.hud, this.flash, this.overlay, this.picker.view, this.touch.view);
+    app.stage.addChild(
+      this.world,
+      this.hud,
+      this.flash,
+      this.overlay,
+      this.picker.view,
+      this.touch.view,
+    );
 
     this.showTitle();
     this.updateHud();
@@ -902,7 +938,8 @@ export class Game {
     // Letters typed in the lobby are for its room code.
     const typing = this.state === 'lobby';
     if ((!typing && input.justPressed('KeyM')) || touch.justPressed('mute')) this.sfx.toggleMute();
-    if ((!typing && input.justPressed('KeyN')) || touch.justPressed('music')) this.sfx.toggleMusic();
+    if ((!typing && input.justPressed('KeyN')) || touch.justPressed('music'))
+      this.sfx.toggleMusic();
 
     switch (this.state) {
       case 'title':

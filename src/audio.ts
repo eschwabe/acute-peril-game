@@ -175,9 +175,7 @@ export class Sfx {
 
   /** A bright climbing arpeggio for picking an upgrade. */
   upgrade(): void {
-    [523, 659, 784, 1047, 1319].forEach((f, i) =>
-      this.tone('triangle', f, f, 0.2, 0.12, i * 0.06),
-    );
+    [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone('triangle', f, f, 0.2, 0.12, i * 0.06));
   }
 
   /** A deep swell as a gravity well opens. */
