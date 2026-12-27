@@ -33,7 +33,7 @@ ends with a playable build.
 - Optional music.
 - A production build ready to drop onto the website, with hosting notes.
 
-## Step 5: Mobile support (in review)
+## Step 5: Mobile support (done)
 
 - Touch twin-stick controls: the left half of the screen is a floating move
   stick and the right half a floating aim stick that fires while held. Each

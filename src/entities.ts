@@ -20,10 +20,14 @@ function drawShip(color: number): GraphicsContext {
   return new GraphicsContext()
     .poly(
       [
-        PLAYER.radius * 1.4, 0,
-        -PLAYER.radius, PLAYER.radius * 0.8,
-        -PLAYER.radius * 0.55, 0,
-        -PLAYER.radius, -PLAYER.radius * 0.8,
+        PLAYER.radius * 1.4,
+        0,
+        -PLAYER.radius,
+        PLAYER.radius * 0.8,
+        -PLAYER.radius * 0.55,
+        0,
+        -PLAYER.radius,
+        -PLAYER.radius * 0.8,
       ],
       true,
     )

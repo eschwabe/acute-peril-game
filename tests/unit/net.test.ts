@@ -1,15 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFrame, encodeFrame, shipAt, spritesAt, type ShipState, type Sprite } from '../../src/net/frame';
+import {
+  decodeFrame,
+  encodeFrame,
+  shipAt,
+  spritesAt,
+  type ShipState,
+  type Sprite,
+} from '../../src/net/frame';
 import type { Link } from '../../src/net/link';
 import { Peer } from '../../src/net/peer';
 import { Playback } from '../../src/net/playback';
 import { newCode, parseCode } from '../../src/net/protocol';
 
 const ship = (over: Partial<ShipState> = {}): ShipState => ({
-  x: 0, y: 0, vx: 0, vy: 0, angle: 0, dashing: false, firing: false, safe: false, ...over,
+  x: 0,
+  y: 0,
+  vx: 0,
+  vy: 0,
+  angle: 0,
+  dashing: false,
+  firing: false,
+  safe: false,
+  ...over,
 });
 const sprite = (over: Partial<Sprite> = {}): Sprite => ({
-  id: 1, kind: 0, x: 0, y: 0, rotation: 0, alpha: 1, scaleX: 1, scaleY: 1, hp: 1, active: true, ...over,
+  id: 1,
+  kind: 0,
+  x: 0,
+  y: 0,
+  rotation: 0,
+  alpha: 1,
+  scaleX: 1,
+  scaleY: 1,
+  hp: 1,
+  active: true,
+  ...over,
 });
 
 describe('room codes', () => {
@@ -27,7 +52,15 @@ describe('room codes', () => {
 
 describe('frames', () => {
   it('survive the trip', () => {
-    const sentShip = ship({ x: 1279, y: 12.5, vx: -1500, vy: 420, angle: -3, dashing: true, safe: true });
+    const sentShip = ship({
+      x: 1279,
+      y: 12.5,
+      vx: -1500,
+      vy: 420,
+      angle: -3,
+      dashing: true,
+      safe: true,
+    });
     const sprites = [
       sprite({ id: 65535, kind: 20, x: -80, y: 790, rotation: 7, alpha: 0.5, scaleX: 1.8, hp: 3 }),
       sprite({ id: 2, active: false, hp: 500 }),
@@ -36,9 +69,15 @@ describe('frames', () => {
     const got = decodeFrame<typeof info>(
       encodeFrame({ time: 123456, echo: -1, held: 40, ship: sentShip, info, sprites }),
     );
-    expect(got).toMatchObject({ time: 123456, echo: -1, held: 40, info: { text: info.text, n: 0.123 } });
+    expect(got).toMatchObject({
+      time: 123456,
+      echo: -1,
+      held: 40,
+      info: { text: info.text, n: 0.123 },
+    });
     expect(got.ship).toMatchObject({ dashing: true, firing: false, safe: true });
-    for (const key of ['x', 'y', 'vx', 'vy'] as const) expect(got.ship[key]).toBeCloseTo(sentShip[key], 1);
+    for (const key of ['x', 'y', 'vx', 'vy'] as const)
+      expect(got.ship[key]).toBeCloseTo(sentShip[key], 1);
     expect(got.sprites).toHaveLength(2);
     const [a, b] = got.sprites;
     expect(a).toMatchObject({ id: 65535, kind: 20, hp: 3, active: true });
@@ -94,15 +133,18 @@ describe('playback', () => {
     arrive(p, 0, { sprites: [sprite({ id: 1, x: 0 }), sprite({ id: 2, x: 7 })] });
     arrive(p, 50, { sprites: [sprite({ id: 3 }), sprite({ id: 1, x: 10 })] });
     const got = spritesAt(p.at(5030 + 125)!);
-    expect(got.map(({ id, x }) => [id, x])).toEqual([[1, 5], [2, 7]]);
+    expect(got.map(({ id, x }) => [id, x])).toEqual([
+      [1, 5],
+      [2, 7],
+    ]);
   });
 });
 
 describe('Peer', () => {
   /** Two peers whose messages arrive at once. */
   const pair = () => {
-    const a = { onMessage: (_: ArrayBuffer) => {}, send: (d: ArrayBuffer) => b.onMessage(d) };
-    const b = { onMessage: (_: ArrayBuffer) => {}, send: (d: ArrayBuffer) => a.onMessage(d) };
+    const a = { onMessage: (_data: ArrayBuffer) => {}, send: (d: ArrayBuffer) => b.onMessage(d) };
+    const b = { onMessage: (_data: ArrayBuffer) => {}, send: (d: ArrayBuffer) => a.onMessage(d) };
     return [
       new Peer<string, string>(a as unknown as Link),
       new Peer<string, string>(b as unknown as Link),

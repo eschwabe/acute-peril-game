@@ -1,0 +1,8 @@
+# Prose and tables are wrapped by hand.
+*.md
+package-lock.json
+dist/
+dist-e2e/
+playwright-report/
+test-results/
+.wrangler/

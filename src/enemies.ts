@@ -5,13 +5,7 @@ import { nextId } from './ids';
 import { chase, rand, type Vec } from './math';
 
 export type EnemyKind =
-  | 'drifter'
-  | 'seeker'
-  | 'dodger'
-  | 'lancer'
-  | 'splitter'
-  | 'mite'
-  | 'orbiter';
+  'drifter' | 'seeker' | 'dodger' | 'lancer' | 'splitter' | 'mite' | 'orbiter';
 
 interface EnemySpec {
   radius: number;

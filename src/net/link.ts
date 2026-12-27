@@ -53,7 +53,9 @@ export class Link {
     };
     this.socket.onclose = (e) => {
       const lost =
-        this.state === 'connecting' ? "Couldn't reach the room service." : 'The connection was lost.';
+        this.state === 'connecting'
+          ? "Couldn't reach the room service."
+          : 'The connection was lost.';
       this.problem = REASONS[e.code] ?? lost;
       this.become('closed');
     };

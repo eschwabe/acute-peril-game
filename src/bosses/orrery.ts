@@ -41,20 +41,18 @@ const ARMOR: PartShape = {
     return Math.abs(Math.sin(Math.atan2(dy, dx) - rotation)) > Math.sin(HALF_GAP);
   },
 };
-const MOONS = MOON_COLORS.map(
-  (color): PartShape => ({
-    r: MOON_RADIUS,
-    contact: MOON_RADIUS * 0.85,
-    color,
-    draw: () =>
-      new Graphics()
-        .circle(0, 0, MOON_RADIUS)
-        .fill({ color, alpha: 0.15 })
-        .stroke({ width: 3, color })
-        .circle(MOON_RADIUS * 0.35, 0, MOON_RADIUS * 0.35)
-        .stroke({ width: 2, color }),
-  }),
-);
+const MOONS = MOON_COLORS.map((color): PartShape => ({
+  r: MOON_RADIUS,
+  contact: MOON_RADIUS * 0.85,
+  color,
+  draw: () =>
+    new Graphics()
+      .circle(0, 0, MOON_RADIUS)
+      .fill({ color, alpha: 0.15 })
+      .stroke({ width: 3, color })
+      .circle(MOON_RADIUS * 0.35, 0, MOON_RADIUS * 0.35)
+      .stroke({ width: 2, color }),
+}));
 const SUN: PartShape = {
   r: SUN_RADIUS,
   contact: SUN_RADIUS * 0.85,
@@ -68,12 +66,12 @@ const SUN: PartShape = {
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
       const at = (r: number, da: number) => [Math.cos(a + da) * r, Math.sin(a + da) * r];
-      g.poly([...at(SUN_RADIUS * 0.9, -0.2), ...at(SUN_RADIUS * 1.25, 0), ...at(SUN_RADIUS * 0.9, 0.2)], true);
+      g.poly(
+        [...at(SUN_RADIUS * 0.9, -0.2), ...at(SUN_RADIUS * 1.25, 0), ...at(SUN_RADIUS * 0.9, 0.2)],
+        true,
+      );
     }
-    return g
-      .stroke({ width: 2, color: SUN_COLOR, join: 'round' })
-      .circle(0, 0, 9)
-      .fill(0xffffff);
+    return g.stroke({ width: 2, color: SUN_COLOR, join: 'round' }).circle(0, 0, 9).fill(0xffffff);
   },
 };
 export const ORRERY_SHAPES = [ARMOR, ...MOONS, SUN];

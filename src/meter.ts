@@ -37,8 +37,7 @@ export class LevelMeter {
   }
 
   update(dt: number, view: MeterView, time: number): void {
-    const target =
-      view.phase === 'waves' ? view.progress : view.phase === 'boss' ? view.health : 1;
+    const target = view.phase === 'waves' ? view.progress : view.phase === 'boss' ? view.health : 1;
     // Jump straight to the new value when the phase changes (the boss bar starts full).
     if (view.phase !== this.lastPhase) this.shown = target;
     this.lastPhase = view.phase;

@@ -59,7 +59,14 @@ export class Mirror {
       if (!c) {
         c = { ...s, kind, gfx: kind.draw(), radius: kind.radius };
         this.copies.set(s.id, c);
-        const layer = { pickup: pickups, shard: pickups, enemy: enemies, part: enemies, shot: shots, well: pickups };
+        const layer = {
+          pickup: pickups,
+          shard: pickups,
+          enemy: enemies,
+          part: enemies,
+          shot: shots,
+          well: pickups,
+        };
         layer[kind.type].addChild(c.gfx);
       }
       c.x = s.x;

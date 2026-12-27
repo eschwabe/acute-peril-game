@@ -137,7 +137,9 @@ export function drawUpgradeIcon(g: Graphics, id: UpgradeId): void {
       .stroke(line);
   switch (id) {
     case 'ricochet':
-      g.moveTo(-26, -20).lineTo(26, -20).stroke({ ...line, alpha: 0.5 });
+      g.moveTo(-26, -20)
+        .lineTo(26, -20)
+        .stroke({ ...line, alpha: 0.5 });
       g.moveTo(-22, 22).lineTo(0, -16).lineTo(20, 18).stroke(line);
       g.moveTo(10, 13).lineTo(20, 18).lineTo(21, 7).stroke(line);
       break;
@@ -151,20 +153,29 @@ export function drawUpgradeIcon(g: Graphics, id: UpgradeId): void {
       g.stroke(line);
       break;
     case 'piercer':
-      g.rect(-10, -10, 20, 20).fill({ color, alpha: 0.2 }).stroke({ ...line, alpha: 0.6 });
+      g.rect(-10, -10, 20, 20)
+        .fill({ color, alpha: 0.2 })
+        .stroke({ ...line, alpha: 0.6 });
       g.moveTo(-27, 0).lineTo(27, 0).moveTo(18, -8).lineTo(27, 0).lineTo(18, 8).stroke(line);
       break;
     case 'magnet':
-      g.moveTo(-16, -22).lineTo(-16, 2).arc(0, 2, 16, Math.PI, 0, true).lineTo(16, -22).stroke({
-        ...line,
-        width: 7,
-        cap: 'butt',
-      });
+      g.moveTo(-16, -22)
+        .lineTo(-16, 2)
+        .arc(0, 2, 16, Math.PI, 0, true)
+        .lineTo(16, -22)
+        .stroke({
+          ...line,
+          width: 7,
+          cap: 'butt',
+        });
       g.moveTo(-21, -14).lineTo(-11, -14).moveTo(11, -14).lineTo(21, -14);
       g.stroke({ width: 3, color: COLORS.background });
       break;
     case 'quickDash':
-      for (const x of [-20, -4, 12]) g.moveTo(x, -15).lineTo(x + 13, 0).lineTo(x, 15);
+      for (const x of [-20, -4, 12])
+        g.moveTo(x, -15)
+          .lineTo(x + 13, 0)
+          .lineTo(x, 15);
       g.stroke(line);
       break;
     case 'bombBay':

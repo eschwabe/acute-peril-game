@@ -106,7 +106,10 @@ export class Lobby {
   }
 
   showConnecting(): void {
-    this.show(heading('Connecting...'), button('Cancel', () => this.actions.cancel()));
+    this.show(
+      heading('Connecting...'),
+      button('Cancel', () => this.actions.cancel()),
+    );
   }
 
   showWaiting(code: string, note = ''): void {

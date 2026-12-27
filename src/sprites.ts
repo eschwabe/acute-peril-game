@@ -23,31 +23,25 @@ export const SPRITE_KINDS: SpriteKind[] = [
   { type: 'well', radius: WELL.coreRadius, color: WELL.color },
   { type: 'shot', radius: SHOT.radius, color: SHOT.color, draw: drawEnemyShot },
   { type: 'shard', radius: SHARD.radius, color: 0, draw: drawShard },
-  ...POWER_KINDS.map(
-    (kind): SpriteKind => ({
-      type: 'pickup',
-      radius: POWERUP.radius,
-      color: POWER_COLORS[kind],
-      draw: () => drawPowerUp(kind),
-    }),
-  ),
-  ...(Object.keys(ENEMIES) as EnemyKind[]).map(
-    (kind): SpriteKind => ({
-      type: 'enemy',
-      radius: ENEMIES[kind].radius,
-      color: ENEMIES[kind].color,
-      draw: () => drawEnemy(kind),
-    }),
-  ),
-  ...BOSS_SHAPES.map(
-    (shape): SpriteKind => ({
-      type: 'part',
-      radius: shape.r,
-      color: shape.color,
-      draw: shape.draw,
-      shape,
-    }),
-  ),
+  ...POWER_KINDS.map((kind): SpriteKind => ({
+    type: 'pickup',
+    radius: POWERUP.radius,
+    color: POWER_COLORS[kind],
+    draw: () => drawPowerUp(kind),
+  })),
+  ...(Object.keys(ENEMIES) as EnemyKind[]).map((kind): SpriteKind => ({
+    type: 'enemy',
+    radius: ENEMIES[kind].radius,
+    color: ENEMIES[kind].color,
+    draw: () => drawEnemy(kind),
+  })),
+  ...BOSS_SHAPES.map((shape): SpriteKind => ({
+    type: 'part',
+    radius: shape.r,
+    color: shape.color,
+    draw: shape.draw,
+    shape,
+  })),
 ];
 
 const WELL_KIND = 0;

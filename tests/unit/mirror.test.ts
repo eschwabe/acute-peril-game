@@ -6,7 +6,13 @@ import { Mirror } from '../../src/mirror';
 import { SPRITE_KINDS, spritesOf, type Scene } from '../../src/sprites';
 
 const scene = (over: Partial<Scene>): Scene => ({
-  wells: [], shots: [], shards: [], pickups: [], enemies: [], parts: [], ...over,
+  wells: [],
+  shots: [],
+  shards: [],
+  pickups: [],
+  enemies: [],
+  parts: [],
+  ...over,
 });
 const mirror = () =>
   new Mirror({ pickups: new Container(), enemies: new Container(), shots: new Container() });

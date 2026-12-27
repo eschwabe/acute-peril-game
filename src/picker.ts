@@ -102,7 +102,12 @@ export class UpgradePicker {
     const width = rows || !n ? 350 : n * this.cardW + (n - 1) * GAP;
     const height = HEAD + FOOT + (!n ? 0 : rows ? n * this.cardH + (n - 1) * GAP : this.cardH);
 
-    const title = label(n ? 'CHOOSE AN UPGRADE' : 'WAITING FOR YOUR FRIEND', 30, COLORS.player, true);
+    const title = label(
+      n ? 'CHOOSE AN UPGRADE' : 'WAITING FOR YOUR FRIEND',
+      30,
+      COLORS.player,
+      true,
+    );
     title.position.set(width / 2, 24);
     title.scale.set(Math.min(1, width / title.width));
     this.howTo = touch ? 'Tap a card' : `Click a card or press ${n > 1 ? `1 to ${n}` : '1'}`;
