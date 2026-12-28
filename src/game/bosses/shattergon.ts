@@ -1,7 +1,8 @@
 import { Graphics } from 'pixi.js';
 import { FIELD } from '../field';
 import { rand, type Vec } from '../math';
-import { Boss, outline, polygon, type BossActions, type Part, type PartShape } from './boss';
+import { outline, polygon } from '../shapes';
+import { Boss, type BossActions, type Part, type PartShape } from './boss';
 
 /** Whole, then two halves, then four shards. */
 const SIZES = [
@@ -126,6 +127,7 @@ export class Shattergon extends Boss {
 
   private move(q: Piece, dt: number, player: Vec, act: BossActions): void {
     const { part, size } = q;
+    const { r, color } = part.shape;
     const speed = SIZES[size].speed * this.tempo;
     const a = Math.atan2(player.y - part.y, player.x - part.x);
     if (size === 1) {
@@ -142,15 +144,15 @@ export class Shattergon extends Boss {
     }
     const nx = part.x + q.vx * dt;
     const ny = part.y + q.vy * dt;
-    part.x = FIELD.clampX(nx, part.r);
-    part.y = FIELD.clampY(ny, part.r);
+    part.x = FIELD.clampX(nx, r);
+    part.y = FIELD.clampY(ny, r);
     if (part.x === nx && part.y === ny) return;
     // Turn back into the field, away from whichever wall was touched.
     if (part.x !== nx) q.vx = Math.abs(q.vx) * Math.sign(part.x - nx);
     if (part.y !== ny) q.vy = Math.abs(q.vy) * Math.sign(part.y - ny);
     if (size === 1) {
       this.ring(act, part, 8 + 2 * this.tier, a, 200);
-      act.sparks(part.x, part.y, part.color, 14);
+      act.sparks(part.x, part.y, color, 14);
       act.shake(0.12);
     }
   }

@@ -5,6 +5,9 @@
 
 import { Container, Graphics, Text } from 'pixi.js';
 import { COLORS } from '../game/config';
+import { clamp, type Vec } from '../game/math';
+import { FONT } from '../view/style';
+import type { Insets } from './viewport';
 
 export type ButtonId = 'pause' | 'mute' | 'music' | 'bomb' | 'dash' | 'quit';
 
@@ -27,6 +30,8 @@ interface Button {
   /** Bombs left, or how far the dash has recharged (0 to 1). */
   count: number;
   held: boolean;
+  /** What the drawing shows, to redraw it only when that changes. */
+  drawn: string;
   root: Container;
   gfx: Graphics;
   label?: Text;
@@ -34,14 +39,13 @@ interface Button {
 
 const MOVE_COLOR = 0x3fe8ff;
 const AIM_COLOR = COLORS.player;
-const BUTTON_COLOR = 0x9fb0ff;
-const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+const BUTTON_COLOR = COLORS.quiet;
 
 export class TouchControls {
   /** True once the player has used touch; false again after mouse use. */
   active = false;
   /** Called when `active` changes. */
-  onActiveChange: (active: boolean) => void = () => {};
+  onActiveChange: () => void = () => {};
   /** When false (menus), every touch is a plain tap. */
   sticksEnabled = false;
   readonly view = new Container();
@@ -87,6 +91,7 @@ export class TouchControls {
         on: true,
         count: 0,
         held: false,
+        drawn: '',
         root: new Container(),
         gfx: new Graphics(),
       };
@@ -140,7 +145,7 @@ export class TouchControls {
     this.active = active;
     this.view.visible = active;
     if (!active) this.releaseAll();
-    this.onActiveChange(active);
+    this.onActiveChange();
   }
 
   private down(e: PointerEvent): void {
@@ -278,11 +283,6 @@ export class TouchControls {
     return this.pressed.has(id);
   }
 
-  /** Is a touch currently down on the move stick? */
-  get moving(): boolean {
-    return this.move !== null;
-  }
-
   setButton(id: ButtonId, visible: boolean, on = true, count = 0): void {
     const b = this.buttons.get(id)!;
     b.visible = visible;
@@ -291,17 +291,10 @@ export class TouchControls {
     if (!visible) b.held = false;
   }
 
-  /**
-   * Place everything for a new screen size. `top`/`right`/`bottom`/`left` are
-   * the safe-area insets.
-   */
-  layout(
-    w: number,
-    h: number,
-    inset: { top: number; right: number; bottom: number; left: number },
-  ): void {
+  /** Place everything for a new screen size, clear of the safe-area insets. */
+  layout(w: number, h: number, inset: Insets): void {
     this.w = w;
-    this.radius = Math.max(44, Math.min(70, Math.min(w, h) * 0.13));
+    this.radius = clamp(Math.min(w, h) * 0.13, 44, 70);
     const small = 20;
     const gap = 50;
     const y = inset.top + 10 + small;
@@ -309,7 +302,7 @@ export class TouchControls {
     this.place('pause', right, y, small);
     this.place('mute', right - gap, y, small);
     this.place('music', right - gap * 2, y, small);
-    const bombR = Math.max(28, Math.min(38, Math.min(w, h) * 0.075));
+    const bombR = clamp(Math.min(w, h) * 0.075, 28, 38);
     this.place('bomb', w - inset.right - 18 - bombR, h - inset.bottom - 18 - bombR, bombR);
     // The dash button sits next to the bomb: above it in landscape, where the
     // thumb rests by the edge, and beside it in portrait.
@@ -350,38 +343,16 @@ export class TouchControls {
     const g = this.sticksGfx.clear();
     if (this.sticksEnabled) {
       // Faint hints show where the sticks go until each one has been used.
-      if (!this.move && !this.usedMove)
-        this.ring(
-          g,
-          this.hintMove.x,
-          this.hintMove.y,
-          null,
-          MOVE_COLOR,
-          0.35 + 0.15 * Math.sin(time * 3),
-        );
-      if (!this.aim && !this.usedAim)
-        this.ring(
-          g,
-          this.hintAim.x,
-          this.hintAim.y,
-          null,
-          AIM_COLOR,
-          0.35 + 0.15 * Math.sin(time * 3),
-        );
-      if (this.move) this.ring(g, this.move.ox, this.move.oy, this.move, MOVE_COLOR, 1);
-      if (this.aim) this.ring(g, this.aim.ox, this.aim.oy, this.aim, AIM_COLOR, 1);
+      const faint = 0.35 + 0.15 * Math.sin(time * 3);
+      if (this.move) this.ring(g, { x: this.move.ox, y: this.move.oy }, this.move, MOVE_COLOR, 1);
+      else if (!this.usedMove) this.ring(g, this.hintMove, this.hintMove, MOVE_COLOR, faint);
+      if (this.aim) this.ring(g, { x: this.aim.ox, y: this.aim.oy }, this.aim, AIM_COLOR, 1);
+      else if (!this.usedAim) this.ring(g, this.hintAim, this.hintAim, AIM_COLOR, faint);
     }
     for (const b of this.buttons.values()) this.drawButton(b);
   }
 
-  private ring(
-    g: Graphics,
-    x: number,
-    y: number,
-    thumb: Stick | null,
-    color: number,
-    alpha: number,
-  ): void {
+  private ring(g: Graphics, { x, y }: Vec, thumb: Vec, color: number, alpha: number): void {
     const r = this.radius;
     // A wide faint stroke under a thin bright one reads as a neon glow.
     g.circle(x, y, r)
@@ -389,21 +360,22 @@ export class TouchControls {
       .stroke({ width: 8, color, alpha: 0.12 * alpha })
       .circle(x, y, r)
       .stroke({ width: 2, color, alpha: 0.6 * alpha });
-    const kx = thumb ? thumb.x : x;
-    const ky = thumb ? thumb.y : y;
     const kr = r * 0.42;
-    g.circle(kx, ky, kr)
+    g.circle(thumb.x, thumb.y, kr)
       .fill({ color, alpha: 0.18 * alpha })
       .stroke({ width: 6, color, alpha: 0.15 * alpha })
-      .circle(kx, ky, kr)
+      .circle(thumb.x, thumb.y, kr)
       .stroke({ width: 2, color, alpha: 0.9 * alpha });
   }
 
   private drawButton(b: Button): void {
-    const g = b.gfx.clear();
     b.root.visible = b.visible;
     if (!b.visible) return;
     b.root.position.set(b.x, b.y);
+    const look = `${b.r} ${b.on} ${b.held} ${b.count}`;
+    if (look === b.drawn) return;
+    b.drawn = look;
+    const g = b.gfx.clear();
     const color = b.id === 'bomb' ? COLORS.text : b.id === 'dash' ? COLORS.dash : BUTTON_COLOR;
     const dim = (b.id === 'bomb' || b.id === 'dash') && !b.on ? 0.35 : 1;
     const a = (b.held ? 1 : 0.7) * dim;

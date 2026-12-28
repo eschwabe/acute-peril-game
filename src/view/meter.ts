@@ -1,6 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { COLORS } from '../game/config';
 import type { MeterView } from '../game/director';
+import { clamp } from '../game/math';
 
 const HEIGHT = 7;
 const GAP = 5;
@@ -50,7 +51,7 @@ export class LevelMeter {
       for (let i = 0; i < n; i++) {
         const x = left + i * (seg + GAP);
         g.rect(x, 0, seg, HEIGHT).fill({ color: 0xffffff, alpha: 0.12 });
-        const f = Math.max(0, Math.min(1, filled - i));
+        const f = clamp(filled - i, 0, 1);
         if (f > 0) bar(g, x, seg * f, PROGRESS);
       }
       // A bright leading edge shows where the fill is heading.
@@ -75,14 +76,8 @@ export class LevelMeter {
 
   private icon(g: Graphics, x: number, color: number, alpha: number): void {
     const y = HEIGHT / 2;
-    const sides = this.boss.sides || 24;
-    const pts: number[] = [];
-    for (let i = 0; i < sides; i++) {
-      // Point up, so triangles and diamonds sit straight.
-      const a = -Math.PI / 2 + (i / sides) * Math.PI * 2;
-      pts.push(x + Math.cos(a) * ICON, y + Math.sin(a) * ICON);
-    }
-    g.poly(pts, true)
+    // It points up, so triangles and diamonds sit straight.
+    g.regularPoly(x, y, ICON, this.boss.sides || 24)
       .fill({ color, alpha: 0.2 * alpha })
       .stroke({ width: 2, color, alpha });
     g.circle(x, y, 2).fill({ color: 0xffffff, alpha });

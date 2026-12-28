@@ -4,8 +4,8 @@ export interface ScoreEntry {
   score: number;
   /** Level reached. Missing in scores saved before levels existed. */
   level?: number;
-  /** Overall wave count (boss fights included), kept for older saves. */
-  wave: number;
+  /** Overall wave count (boss fights included), in those older saves. */
+  wave?: number;
   date: string; // YYYY-MM-DD
 }
 
@@ -33,18 +33,13 @@ export function loadScores(table: ScoreTable = 'solo'): ScoreEntry[] {
 }
 
 /** Record a finished run. Returns its rank (0 = best), or -1 if it didn't place. */
-export function addScore(
-  score: number,
-  level: number,
-  wave: number,
-  table: ScoreTable = 'solo',
-): number {
+export function addScore(score: number, level: number, table: ScoreTable = 'solo'): number {
   if (score <= 0) return -1;
   const list = loadScores(table);
   const d = new Date();
   const pad = (n: number) => n.toString().padStart(2, '0');
   const date = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-  const entry: ScoreEntry = { score, level, wave, date };
+  const entry: ScoreEntry = { score, level, date };
   list.push(entry);
   list.sort((a, b) => b.score - a.score);
   const rank = list.indexOf(entry);

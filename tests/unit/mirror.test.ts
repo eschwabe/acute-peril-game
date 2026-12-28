@@ -1,7 +1,7 @@
 import { Container } from 'pixi.js';
 import { describe, expect, it } from 'vitest';
 import { createBoss, partHit } from '../../src/game/bosses';
-import { Enemy, ENEMIES, type EnemyKind } from '../../src/game/enemies';
+import { Enemy, ENEMIES, ENEMY_KINDS } from '../../src/game/enemies';
 import { Mirror } from '../../src/net/mirror';
 import { SPRITE_KINDS, spritesOf, type Scene } from '../../src/net/sprites';
 
@@ -19,7 +19,7 @@ const mirror = () =>
 
 describe('sprites', () => {
   it('name every enemy and boss part', () => {
-    for (const kind of Object.keys(ENEMIES) as EnemyKind[]) {
+    for (const kind of ENEMY_KINDS) {
       const [s] = spritesOf(scene({ enemies: [new Enemy(kind, 5, 6, 0)] }));
       expect(SPRITE_KINDS[s.kind]).toMatchObject({ type: 'enemy', color: ENEMIES[kind].color });
     }

@@ -14,7 +14,6 @@ export class Peer<In, Out> {
   private readonly frames = new Playback<Frame<In>>();
   /** Info from frames not played back yet. */
   private unread: { time: number; info: In }[] = [];
-  private lastAt = 0;
   private timer = 0;
   /** Messages from the friend so far. */
   received = 0;
@@ -26,7 +25,6 @@ export class Peer<In, Out> {
   private receive(f: Frame<In>, now: number): void {
     this.frames.add(f, now);
     this.unread.push(f);
-    this.lastAt = now;
     this.received += 1;
     if (f.echo < 0) return;
     const lag = Math.max(0, now - f.echo - f.held);
@@ -75,7 +73,7 @@ export class Peer<In, Out> {
       encodeFrame({
         time: Math.floor(now),
         echo: last?.time ?? -1,
-        held: last ? now - this.lastAt : 0,
+        held: this.silence(now),
         ship,
         info,
         sprites,

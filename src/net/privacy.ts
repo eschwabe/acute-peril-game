@@ -1,8 +1,10 @@
+import { FONT } from '../view/style';
+
 const CSS = `
 details.privacy {
   position: fixed; left: calc(10px + env(safe-area-inset-left));
   bottom: calc(10px + env(safe-area-inset-bottom)); max-width: min(300px, calc(100vw - 20px));
-  color: #9fb0ff; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: #9fb0ff; font: 12px/1.5 ${FONT};
   touch-action: manipulation;
 }
 details.privacy[hidden] { display: none; }

@@ -1,4 +1,5 @@
-import { Graphics, type Container } from 'pixi.js';
+import { Graphics } from 'pixi.js';
+import type { Layers } from '../game/arena';
 import { drawBeams, drawOrbits, type Beam, type PartShape } from '../game/bosses';
 import type { Sprite } from './frame';
 import { mix, mixAngle, type Moment } from './playback';
@@ -18,11 +19,15 @@ export interface Copy {
 
 type Part = Copy & { shape: PartShape };
 
-interface Layers {
-  pickups: Container;
-  enemies: Container;
-  shots: Container;
-}
+/** Where each type of thing is drawn. */
+const LAYER: Record<SpriteKind['type'], 'pickups' | 'enemies' | 'shots'> = {
+  well: 'pickups',
+  pickup: 'pickups',
+  shard: 'pickups',
+  enemy: 'enemies',
+  part: 'enemies',
+  shot: 'shots',
+};
 
 /**
  * The guest's copy of the host's arena. The guest's own hits show at once, so
@@ -40,12 +45,11 @@ export class Mirror {
   private readonly beamGfx = new Graphics();
   private readonly orbitGfx = new Graphics();
 
-  constructor(private readonly layers: Layers) {}
+  constructor(private readonly layers: Omit<Layers, 'ships'>) {}
 
   /** Show the host's arena as it was at one moment. */
   update(sprites: readonly Sprite[], beams: Beam[], time: number): void {
-    const { enemies, pickups, shots } = this.layers;
-    if (!this.beamGfx.parent) enemies.addChild(this.beamGfx, this.orbitGfx);
+    if (!this.beamGfx.parent) this.layers.enemies.addChild(this.beamGfx, this.orbitGfx);
     const present = new Set<number>();
     this.enemies = [];
     this.shots = [];
@@ -59,15 +63,7 @@ export class Mirror {
       if (!c) {
         c = { ...s, kind, gfx: kind.draw(), radius: kind.radius };
         this.copies.set(s.id, c);
-        const layer = {
-          pickup: pickups,
-          shard: pickups,
-          enemy: enemies,
-          part: enemies,
-          shot: shots,
-          well: pickups,
-        };
-        layer[kind.type].addChild(c.gfx);
+        this.layers[LAYER[kind.type]].addChild(c.gfx);
       }
       c.x = s.x;
       c.y = s.y;

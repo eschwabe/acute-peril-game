@@ -10,9 +10,9 @@ export const COLORS = {
   // The friend's ship in co-op.
   friend: 0xe8eeff,
   bullet: 0xfff6b0,
-  drifter: 0xff3fd2,
-  seeker: 0x3fe8ff,
   text: 0xffffff,
+  // Text that matters less, and touch buttons.
+  quiet: 0x9fb0ff,
   shield: 0x4db8ff,
   shard: 0xb8ff3d,
   dash: 0xff9a3c,

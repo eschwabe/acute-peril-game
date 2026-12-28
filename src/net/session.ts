@@ -140,13 +140,12 @@ export class Session {
   private meet(link: Link): void {
     const { table } = this;
     const { arena } = table.run;
+    arena.addFriend(true);
     if (link.role === 'guest') {
-      arena.addFriend(true);
       // The run starts, or goes on, with the host's first message.
       this.guest = new Guest(link, table, this.mirror);
       return;
     }
-    arena.addFriend(true);
     this.host = new Host(link, table);
     if (this.running) {
       arena.crew[1].show();

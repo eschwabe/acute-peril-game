@@ -64,7 +64,6 @@ export class Host {
       lives: score.lives,
       multiplier: [score.multiplier.value, score.multiplier.shards],
       level: director.level,
-      stage: director.stage,
       label: director.label,
       meter: director.meter,
       walls: FIELD.plan,
@@ -98,8 +97,6 @@ export class Host {
       if (info.crashes) combat.crash(friend);
     }
     if (info.pick && table.state === 'pick') this.friendPick = info.pick;
-    if (info.ask === 'pause' && table.state === 'playing') table.pause();
-    else if (info.ask === 'resume' && table.state === 'paused') table.resume();
-    else if (info.ask === 'again' && table.state === 'over') table.start();
+    if (info.ask) table.request(info.ask);
   }
 }

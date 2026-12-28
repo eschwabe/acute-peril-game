@@ -1,7 +1,7 @@
 import { Container, Graphics } from 'pixi.js';
 import { ARENA, WELL } from './config';
 import { nextId } from './ids';
-import { dist2, rand, type Vec } from './math';
+import { circlesHit, dist2, rand, type Vec } from './math';
 
 /** Radius of a well's falling ring at its widest. */
 const RING = 200;
@@ -103,7 +103,7 @@ export class GravityWell {
 
   /** Is a circle touching the core? */
   swallows(p: Vec, radius: number): boolean {
-    return this.active && dist2(p, this) < (WELL.coreRadius + radius) ** 2;
+    return this.active && circlesHit(p, radius, this, WELL.coreRadius);
   }
 
   /** The pull at a spot, up to `strength` at the core and nothing at the edge. */

@@ -3,7 +3,8 @@ import { ARENA, SHOT } from '../config';
 import type { EnemyKind } from '../enemies';
 import { FIELD } from '../field';
 import { nextId } from '../ids';
-import { circlesHit, pathHit, type Vec } from '../math';
+import { circlesHit, clamp, pathHit, wrapAngle, type Vec } from '../math';
+import { AUTHORED_LEVELS } from '../waves';
 
 /** How one kind of boss part looks, and how big it is. */
 export interface PartShape {
@@ -27,12 +28,7 @@ export interface Part {
   gfx: Graphics;
   x: number;
   y: number;
-  /** Radius that shots hit. */
-  r: number;
-  /** Radius that hurts the ship. */
-  contact: number;
   hp: number;
-  color: number;
   /** Points for destroying it. */
   score: number;
   /** Time left of the swell that shows a hit. */
@@ -50,7 +46,6 @@ export interface Beam {
 }
 
 export interface BossHit {
-  hit: boolean;
   /** Set when a part was destroyed; `final` if that beat the boss. */
   destroyed?: { x: number; y: number; color: number; score: number; final: boolean };
 }
@@ -108,7 +103,7 @@ export abstract class Boss {
 
   /** How many times this boss has come around already: 0, then 1 in Overdrive. */
   protected get tier(): number {
-    return Math.floor((this.level - 1) / 5);
+    return Math.floor((this.level - 1) / AUTHORED_LEVELS);
   }
 
   /** Attack speed; timers run this much faster. */
@@ -136,17 +131,13 @@ export abstract class Boss {
 
   protected addPart(shape: PartShape, hp: number, score: number, at: Vec = this): Part {
     const gfx = shape.draw();
-    const { r, contact, color } = shape;
     const p: Part = {
       id: nextId(),
       shape,
       gfx,
       x: at.x,
       y: at.y,
-      r,
-      contact,
       hp,
-      color,
       score,
       flash: 0,
     };
@@ -173,26 +164,15 @@ export abstract class Boss {
     drawBeams(this.beamGfx, this.beams, this.time);
   }
 
-  /** What hurts the ship on contact, besides beams. */
-  hazards(): { x: number; y: number; r: number }[] {
-    return this.parts.filter((p) => p.hp > 0).map((p) => ({ x: p.x, y: p.y, r: p.contact }));
-  }
-
   /** The parts still standing, armor included. */
   get standing(): readonly Part[] {
     return this.parts.filter((p) => p.hp > 0);
   }
 
-  /** Test one of the player's shots against the boss. */
-  hitTest(shot: Vec, radius: number): BossHit {
-    const p = partHit(this.standing, shot, radius);
-    return p ? this.damage(p, 1) : { hit: false };
-  }
-
-  /** Damage one part, as reported by the other player's browser. */
+  /** Damage one part, as when a shot hits it. */
   strike(id: number, damage: number): BossHit {
     const p = this.standing.find((q) => q.id === id);
-    return p ? this.damage(p, damage) : { hit: false };
+    return p ? this.damage(p, damage) : {};
   }
 
   /**
@@ -201,10 +181,9 @@ export abstract class Boss {
    */
   ram(from: Vec, to: Vec, radius: number, damage: number, already: Set<object>): BossHit[] {
     const hits: BossHit[] = [];
-    // Copied first, so pieces that break off are spared.
-    for (const p of this.parts.slice()) {
-      if (p.hp <= 0 || p.shape.stops || already.has(p) || !pathHit(from, to, radius, p, p.r))
-        continue;
+    // The list is made first, so pieces that break off are spared.
+    for (const p of this.standing) {
+      if (p.shape.stops || already.has(p) || !pathHit(from, to, radius, p, p.shape.r)) continue;
       already.add(p);
       hits.push(this.damage(p, damage));
     }
@@ -213,25 +192,30 @@ export abstract class Boss {
 
   /** Bomb damage to every part, in order, so the core can go last. */
   bomb(damage: number): BossHit[] {
-    // Copied first, so pieces that break off are spared.
-    return [...this.parts].filter((p) => p.hp > 0).map((p) => this.damage(p, damage));
+    // The list is made first, so pieces that break off are spared.
+    return this.standing.map((p) => this.damage(p, damage));
   }
 
   protected damage(p: Part, amount: number): BossHit {
-    if (!this.vulnerable(p)) return { hit: true };
+    if (!this.vulnerable(p)) return {};
     p.hp -= amount;
     p.flash = 0.06;
-    if (p.hp > 0) return { hit: true };
+    if (p.hp > 0) return {};
     p.gfx.visible = false;
     this.onDestroyed(p);
-    return {
-      hit: true,
-      destroyed: { x: p.x, y: p.y, color: p.color, score: p.score, final: this.dead },
-    };
+    const { x, y, score } = p;
+    return { destroyed: { x, y, color: p.shape.color, score, final: this.dead } };
   }
 
   /** Called as a part breaks, before the game hears about it. */
   protected onDestroyed(_p: Part): void {}
+
+  /** Put a part at an angle and distance from the middle, turned to face outward. */
+  protected orbit(p: Part, angle: number, distance: number): void {
+    p.x = this.x + Math.cos(angle) * distance;
+    p.y = this.y + Math.sin(angle) * distance;
+    p.gfx.rotation = angle;
+  }
 
   /** Fire a ring of evenly spaced orbs. */
   protected ring(
@@ -286,8 +270,11 @@ export function beamHits(b: Beam, c: Vec, r: number): boolean {
   return pathHit(b, end, b.width / 2, c, r);
 }
 
+/** As much of a part as hits need to know, on either side of a co-op run. */
+export type BossPart = Vec & { shape: PartShape; gfx: { rotation: number } };
+
 /** The part a shot has run into, if any. Armor comes before what it covers. */
-export function partHit<T extends Vec & { shape: PartShape; gfx: { rotation: number } }>(
+export function partHit<T extends BossPart>(
   parts: readonly T[],
   shot: Vec,
   radius: number,
@@ -320,24 +307,16 @@ export abstract class CoreBoss extends Boss {
   protected vulnerable(p: Part): boolean {
     return p !== this.core || (this.exposed && !this.entering);
   }
-}
 
-export function polygon(sides: number, r: number, rotation = 0): number[] {
-  const pts: number[] = [];
-  for (let i = 0; i < sides; i++) {
-    const a = rotation + (i / sides) * Math.PI * 2;
-    pts.push(Math.cos(a) * r, Math.sin(a) * r);
+  /** Put the core in the middle, dim while it is guarded. */
+  protected placeCore(): void {
+    this.core.x = this.x;
+    this.core.y = this.y;
+    this.core.gfx.alpha = this.exposed ? 1 : 0.55;
   }
-  return pts;
-}
-
-/** A neon outline with a faint fill. */
-export function outline(g: Graphics, points: number[], color: number, width = 4): Graphics {
-  return g.poly(points, true).fill({ color, alpha: 0.15 }).stroke({ width, color, join: 'round' });
 }
 
 /** Turn an angle toward another by at most `step`. */
 export function turnToward(from: number, to: number, step: number): number {
-  const d = Math.atan2(Math.sin(to - from), Math.cos(to - from));
-  return from + Math.max(-step, Math.min(step, d));
+  return from + clamp(wrapAngle(to - from), -step, step);
 }

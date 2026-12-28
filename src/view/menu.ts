@@ -1,6 +1,7 @@
 import { BlurFilter, Container, Graphics, Text } from 'pixi.js';
 import { AdvancedBloomFilter } from 'pixi-filters';
 import { COLORS, PLAYER } from '../game/config';
+import { outline, shipPoints } from '../game/shapes';
 import type { Insets } from '../input/viewport';
 import { FONT } from './style';
 
@@ -49,17 +50,22 @@ export class Menu {
     this.glow.filters = [new BlurFilter({ strength: 14, quality: 4 })];
     this.scores = new Text({
       text: '',
-      style: { fontFamily: FONT, fontSize: 18, fill: 0x9fb0ff, align: 'center', lineHeight: 26 },
+      style: {
+        fontFamily: FONT,
+        fontSize: 18,
+        fill: COLORS.quiet,
+        align: 'center',
+        lineHeight: 26,
+      },
     });
     this.scores.anchor.set(0.5, 0);
-    const r = PLAYER.radius * 2.4;
-    this.logoShip
-      .poly([r * 1.4, 0, -r, r * 0.8, -r * 0.55, 0, -r, -r * 0.8], true)
-      .fill({ color: COLORS.player, alpha: 0.15 })
-      .stroke({ width: 4, color: COLORS.player, join: 'round' });
+    outline(this.logoShip, shipPoints(PLAYER.radius * 2.4), COLORS.player);
     const bloom = new AdvancedBloomFilter({ threshold: 0.1, bloomScale: 2, blur: 6, quality: 4 });
     bloom.padding = 40;
     this.logoShip.filters = [bloom];
+    // Everything is placed around the title, in unscaled coordinates.
+    this.logoShip.position.set(0, -90);
+    this.body.position.set(0, 60);
     this.content.addChild(this.glow, this.title, this.logoShip, this.body, this.scores);
     this.view.addChild(this.dim, this.content);
   }
@@ -96,11 +102,6 @@ export class Menu {
   /** Place the text block, shrinking it to fit small screens. */
   private fit(): void {
     const { w, h, safe } = this.screen;
-    // Lay out in unscaled coordinates around x = 0, title at y = 0.
-    this.title.position.set(0, 0);
-    this.glow.position.set(0, 0);
-    this.logoShip.position.set(0, -90);
-    this.body.position.set(0, 60);
     this.scores.position.set(0, 60 + Math.max(170, this.body.height + 20));
     const c = this.content;
     c.scale.set(1);

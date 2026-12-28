@@ -12,10 +12,7 @@ async function startSteady(page: Page, friend = false): Promise<void> {
     const p = window.__peril;
     if (withFriend) p.startWithFriend();
     else p.goTo(1, 1);
-    for (let i = 0; i < 160; i++) {
-      p.killAll();
-      p.step(1);
-    }
+    p.survive(160);
     p.killAll();
   }, friend);
 }
@@ -36,10 +33,7 @@ test('a shield pickup takes one hit, and the next costs a life', async ({ page }
     const shielded = p.info();
     const first = ram();
     // Wait out the moment of safety after a hit.
-    for (let i = 0; i < 80; i++) {
-      p.killAll();
-      p.step(1);
-    }
+    p.survive(80);
     return { lives, shielded, first, second: ram() };
   });
   expect(r.shielded.crew[0].shield).toBe(true);
@@ -136,10 +130,7 @@ test('spread triples the shots, and power-ups run out', async ({ page }) => {
     p.step(12);
     const { crew: powered } = p.info();
     const triple = volley();
-    for (let i = 0; i < 620; i++) {
-      p.killAll();
-      p.step(1);
-    }
+    p.survive(620);
     return { single, triple, powered, end: p.info().crew };
   });
   expect(r.single).toBe(1);

@@ -3,7 +3,7 @@ import { ARENA, CREW, LEVELS } from './game/config';
 import type { Effect } from './game/effects';
 import type { EnemyKind } from './game/enemies';
 import { FIELD } from './game/field';
-import { clamp, rand } from './game/math';
+import { clamp, pick, rand } from './game/math';
 import type { Pilot, Steering } from './game/pilot';
 import { Run, type RunEvents } from './game/run';
 import { addScore, formatScores, loadScores } from './game/scores';
@@ -13,7 +13,7 @@ import { readSteering } from './input/controls';
 import { Input } from './input/input';
 import { TouchControls } from './input/touch';
 import { safeArea } from './input/viewport';
-import type { State, Table } from './net/coop';
+import type { Request, State, Table } from './net/coop';
 import { INVITE_HEIGHT } from './net/lobby';
 import { Mirror } from './net/mirror';
 import { PrivacyNote } from './net/privacy';
@@ -96,7 +96,7 @@ export class App implements Table, RunEvents {
     window.addEventListener('orientationchange', () => setTimeout(() => this.layout(), 300));
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden || this.state !== 'playing') return;
-      this.askPause();
+      this.request('pause');
       // A hidden page stops drawing, so this can't wait for the next frame.
       this.coop.send();
     });
@@ -186,7 +186,6 @@ export class App implements Table, RunEvents {
   }
 
   gameOver(): void {
-    const { guest } = this.coop;
     const { arena, score, director } = this.run;
     this.updateHud();
     this.state = 'over';
@@ -194,13 +193,8 @@ export class App implements Table, RunEvents {
     this.overTimer = 0;
     for (const p of arena.crew) p.hide();
     this.hud.hideBanner();
-    if (!guest) {
-      this.show(['sound', 'gameOver']);
-      this.show(['mood', 0]);
-    }
     const table = arena.shared ? 'coop' : 'solo';
-    const stage = guest ? (guest.news?.stage ?? 0) : director.stage;
-    const rank = addScore(score.points, director.level, stage, table);
+    const rank = addScore(score.points, director.level, table);
     const headline =
       rank === 0
         ? `NEW HIGH SCORE!  Level ${director.level}`
@@ -274,10 +268,12 @@ export class App implements Table, RunEvents {
     this.menu.show(page);
   }
 
-  /** Pause, or as a guest ask the host to. */
-  private askPause(): void {
-    if (this.coop.guest) this.coop.guest.ask('pause');
-    else this.pause();
+  request(what: Request): void {
+    const { state } = this;
+    if (this.coop.guest) this.coop.guest.ask(what);
+    else if (what === 'pause' && state === 'playing') this.pause();
+    else if (what === 'resume' && state === 'paused') this.resume();
+    else if (what === 'again' && state === 'over') this.start();
   }
 
   /** The controls line for menus: keyboard and mouse, or touch. */
@@ -387,7 +383,6 @@ export class App implements Table, RunEvents {
 
   private updateScreen(dt: number, now: number): void {
     const { input, touch } = this;
-    const { guest } = this.coop;
     const pauseKey =
       input.justPressed('KeyP') || input.justPressed('Escape') || touch.justPressed('pause');
     // A click, or a tap that didn't land on a stick or button.
@@ -406,8 +401,7 @@ export class App implements Table, RunEvents {
         if (input.justPressed('KeyQ') || touch.justPressed('quit')) {
           this.toTitle();
         } else if (pauseKey || tap) {
-          if (guest) guest.ask('resume');
-          else this.resume();
+          this.request('resume');
         }
         break;
       case 'pick':
@@ -417,7 +411,7 @@ export class App implements Table, RunEvents {
         this.updateOver(dt, go);
         break;
       case 'playing':
-        if (pauseKey) this.askPause();
+        if (pauseKey) this.request('pause');
         else this.updatePlaying(dt, now);
         break;
     }
@@ -425,7 +419,7 @@ export class App implements Table, RunEvents {
 
   private updateOver(dt: number, go: boolean): void {
     const { input, touch } = this;
-    const { guest, link } = this.coop;
+    const { link } = this.coop;
     // Short delay so a held fire button doesn't restart instantly.
     this.overTimer += dt;
     const ready = this.overTimer > 0.8;
@@ -433,10 +427,7 @@ export class App implements Table, RunEvents {
       this.toTitle();
       return;
     }
-    if (ready && go) {
-      if (guest) guest.ask('again');
-      else this.start();
-    }
+    if (ready && go) this.request('again');
     // With a friend the arena stands still, which spares a message a frame.
     if (!link) this.run.arena.updateEnemies(dt, this.time);
   }
@@ -449,8 +440,7 @@ export class App implements Table, RunEvents {
     else if (!guest.update(dt, this.time, now, steer)) return;
     if (this.state === 'playing') {
       const { director } = this.run;
-      const view = guest?.news?.meter ?? director.meter;
-      this.hud.updateMeter(dt, this.time, director.level, view);
+      this.hud.updateMeter(dt, this.time, director.level, director.meter);
     }
     this.updateHud(dt);
   }
@@ -468,9 +458,7 @@ export class App implements Table, RunEvents {
 
   private updateHud(dt = 0): void {
     const { arena, score, director } = this.run;
-    const { guest } = this.coop;
-    const label = guest ? (guest.news?.label ?? '') : director.label;
-    this.hud.update(dt, score, arena.me, label);
+    this.hud.update(dt, score, arena.me, director.label);
   }
 
   /** On the title screen, harmless enemies drift around behind the menu. */
@@ -481,7 +469,7 @@ export class App implements Table, RunEvents {
       this.attractTimer = 1.2;
       const kinds: EnemyKind[] = ['drifter', 'seeker', 'dodger', 'splitter', 'orbiter'];
       const p = arena.randomSpawnPoint();
-      arena.spawnEnemy(kinds[Math.floor(Math.random() * kinds.length)], p.x, p.y);
+      arena.spawnEnemy(pick(kinds), p.x, p.y);
     }
     if (Math.random() < dt * 0.8) {
       this.stage.push(rand(100, ARENA.width - 100), rand(100, ARENA.height - 100), 160, 500);
@@ -518,13 +506,12 @@ export class App implements Table, RunEvents {
 
   /** Freeze the run and offer upgrades. */
   openPicker(): void {
-    const { host, guest } = this.coop;
+    const { host } = this.coop;
     const { arena } = this.run;
     this.state = 'pick';
     this.hud.hideBanner();
     this.hud.view.visible = false;
     for (const p of arena.crew) p.dashBuffer = 0;
-    if (!guest) this.show(['mood', 0]);
     this.picked = null;
     if (host) host.friendPick = null;
     this.pickTimer = CREW.pickTime;
@@ -587,7 +574,7 @@ export class App implements Table, RunEvents {
     this.touch.layout(w, h, safe);
     const layout = layoutFor(w, h, safe, this.touch);
     const turned = layout.rotated !== this.stage.rotated;
-    if (turned && this.state === 'playing' && this.touch.active) this.askPause();
+    if (turned && this.state === 'playing' && this.touch.active) this.request('pause');
     this.stage.layout(w, h, layout);
     this.hud.layout(w, h, safe, layout);
     this.layoutMenu();

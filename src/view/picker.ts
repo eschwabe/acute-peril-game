@@ -3,10 +3,11 @@ import { COLORS, UPGRADE } from '../game/config';
 import type { Input } from '../input/input';
 import { clamp } from '../game/math';
 import type { TouchControls } from '../input/touch';
-import { UPGRADES, drawUpgradeIcon, type UpgradeId } from '../game/upgrades';
+import { UPGRADES, type UpgradeId } from '../game/upgrades';
 import type { Insets } from '../input/viewport';
+import { FONT } from './style';
+import { drawUpgradeIcon } from './upgrade-icon';
 
-const FONT = 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
 const GAP = 20;
 /** Room above the cards for the heading, and below them for the help line. */
 const HEAD = 74;
@@ -111,7 +112,7 @@ export class UpgradePicker {
     title.position.set(width / 2, 24);
     title.scale.set(Math.min(1, width / title.width));
     this.howTo = touch ? 'Tap a card' : `Click a card or press ${n > 1 ? `1 to ${n}` : '1'}`;
-    const help = (this.help = label('', 16, 0x9fb0ff));
+    const help = (this.help = label('', 16, COLORS.quiet));
     this.updateHelp();
     help.position.set(width / 2, height - 12);
     this.content.addChild(title, help);
@@ -201,7 +202,7 @@ export class UpgradePicker {
     const tag = label(
       max === 1 ? '' : choice.level === 1 ? 'NEW' : `LEVEL ${choice.level} OF ${max}`,
       13,
-      0x9fb0ff,
+      COLORS.quiet,
     );
     const body = label(spec.levels[choice.level - 1], 16, COLORS.text);
     body.style.wordWrap = true;

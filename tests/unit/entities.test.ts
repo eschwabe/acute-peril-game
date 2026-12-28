@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ARENA, BULLET, DASH, PLAYER } from '../../src/game/config';
-import { ENEMIES, Enemy, type EnemyKind } from '../../src/game/enemies';
+import { ENEMIES, ENEMY_KINDS, Enemy } from '../../src/game/enemies';
 import { Bullet, Player } from '../../src/game/entities';
 
 const aim = { x: ARENA.width, y: ARENA.height / 2 };
@@ -61,9 +61,7 @@ describe('Bullet', () => {
 });
 
 describe('Enemy', () => {
-  const kinds = Object.keys(ENEMIES) as EnemyKind[];
-
-  it.each(kinds)('%s stays inside the arena', (kind) => {
+  it.each(ENEMY_KINDS)('%s stays inside the arena', (kind) => {
     const e = new Enemy(kind, 60, 60, 0, 1.4);
     const ctx = { players: [{ x: 20, y: 20 }], bullets: [], time: 0 };
     for (let i = 0; i < 1200; i++) {
@@ -76,7 +74,7 @@ describe('Enemy', () => {
     }
   });
 
-  it.each(kinds)('%s dies after its hit points run out', (kind) => {
+  it.each(ENEMY_KINDS)('%s dies after its hit points run out', (kind) => {
     const e = new Enemy(kind, 60, 60, 0);
     for (let i = 1; i < ENEMIES[kind].hp; i++) expect(e.damage()).toBe(false);
     expect(e.damage()).toBe(true);

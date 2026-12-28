@@ -6,23 +6,23 @@ import type { EnemyKind } from './enemies';
 import type { Player } from './entities';
 import { FIELD } from './field';
 import { GravityWell, wellSpot } from './hazards';
-import { chase, clamp, type Vec } from './math';
+import { chase, clamp, pick, type Vec } from './math';
 import { PowerUp } from './powerups';
 import type { Score } from './score';
-import {
-  AUTHORED_LEVELS,
-  levelSpec,
-  planWave,
-  stageOf,
-  type SpawnGroup,
-  type WavePlan,
-} from './waves';
+import { AUTHORED_LEVELS, levelSpec, planWave, type SpawnGroup, type WavePlan } from './waves';
 
 /** What the meter shows this frame. */
 export type MeterView =
   | { phase: 'waves'; waves: number; progress: number }
   | { phase: 'boss'; health: number; exposed: boolean }
   | { phase: 'clear' };
+
+/** What the screen shows about the level. */
+export interface Readouts {
+  level: number;
+  label: string;
+  meter: MeterView;
+}
 
 /** Runs the levels: sends in the waves, hazards and bosses, and sees when each is over. */
 export class Director {
@@ -45,6 +45,8 @@ export class Director {
   /** Hazards already named in a banner this run. */
   private readonly introduced = new Set<string>();
   private bossTarget: Player | null = null;
+  /** On a guest's side of a co-op run, what the host's director shows. */
+  private shown: Readouts | null = null;
 
   constructor(
     private readonly arena: Arena,
@@ -63,6 +65,13 @@ export class Director {
     this.wallsIn = false;
     this.bossTarget = null;
     this.introduced.clear();
+    this.shown = null;
+  }
+
+  /** Show what the host's director does, as a guest. */
+  follow(shown: Readouts): void {
+    this.level = shown.level;
+    this.shown = shown;
   }
 
   /** Begin a run at a level and wave, after a moment to get ready. */
@@ -116,13 +125,9 @@ export class Director {
     return this.clearTimer > 0;
   }
 
-  /** Overall wave count, for the score table. */
-  get stage(): number {
-    return this.wave ? stageOf(this.level, this.wave.index) : 0;
-  }
-
   get label(): string {
     const { wave, level } = this;
+    if (this.shown) return this.shown.label;
     if (!wave) return '';
     if (this.cleared) return `LEVEL ${level} CLEAR`;
     if (wave.boss) return `LEVEL ${level} · ${this.arena.boss?.name ?? 'BOSS'}`;
@@ -131,6 +136,7 @@ export class Director {
 
   get meter(): MeterView {
     const { wave } = this;
+    if (this.shown) return this.shown.meter;
     if (this.cleared) return { phase: 'clear' };
     if (wave?.boss) {
       const b = this.arena.boss;
@@ -193,7 +199,7 @@ export class Director {
     if (this.groupIndex < wave.groups.length && this.groupTimer <= 0) {
       this.spawnGroup(wave.groups[this.groupIndex++]);
       this.groupTimer = wave.interval;
-      if (wave.boss && !arena.boss && this.groupIndex === 1) this.spawnBoss();
+      if (wave.boss) this.spawnBoss();
     }
     if (this.groupIndex < wave.groups.length) return;
 
@@ -228,7 +234,7 @@ export class Director {
   private spawnGroup(g: SpawnGroup): void {
     // Formations are laid out around one ship, picked at random.
     const { ships } = this.arena;
-    const ship = ships[Math.floor(Math.random() * ships.length)];
+    const ship = pick(ships);
     for (const p of formation(g, ship, () => this.arena.randomSpawnPoint())) {
       const e = this.arena.spawnEnemy(g.kind, p.x, p.y);
       if (e) e.tally = true;
@@ -254,7 +260,7 @@ export class Director {
         : this.level >= 3
           ? ['seeker', 'dodger']
           : ['seeker'];
-    return kinds[Math.floor(Math.random() * kinds.length)];
+    return pick(kinds);
   }
 
   private bossSound(kind: BossSound): void {
@@ -306,7 +312,7 @@ export class Director {
     // All four at once only past the authored levels, and not around wells.
     const all = this.level > AUTHORED_LEVELS && !this.wave?.wells;
     const shapes = all ? [{ ...side, ...top }] : [side, top];
-    FIELD.close(shapes[Math.floor(Math.random() * shapes.length)], WALLS.warnTime);
+    FIELD.close(pick(shapes), WALLS.warnTime);
     this.cues.show(['sound', 'alarm']);
     this.introduce('WALLS CLOSING');
   }

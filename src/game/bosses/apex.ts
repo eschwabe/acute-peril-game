@@ -2,15 +2,8 @@ import { Graphics } from 'pixi.js';
 import { SHOT } from '../config';
 import { FIELD, type Insets } from '../field';
 import type { Vec } from '../math';
-import {
-  CoreBoss,
-  outline,
-  polygon,
-  turnToward,
-  type BossActions,
-  type Part,
-  type PartShape,
-} from './boss';
+import { outline, polygon, shipPoints } from '../shapes';
+import { CoreBoss, turnToward, type BossActions, type Part, type PartShape } from './boss';
 
 const CORNER_COLOR = 0xffe14d;
 const CORE_COLOR = 0xff2d6f;
@@ -35,12 +28,9 @@ const CORE: PartShape = {
   r: CORE_RADIUS,
   contact: CORE_RADIUS * 0.8,
   color: CORE_COLOR,
-  draw() {
-    const r = CORE_RADIUS;
-    // The player's ship, larger and in red.
-    const points = [r * 1.4, 0, -r, r * 0.8, -r * 0.55, 0, -r, -r * 0.8];
-    return outline(new Graphics(), points, CORE_COLOR).circle(0, 0, 6).fill(0xffffff);
-  },
+  // The player's ship, larger and in red.
+  draw: () =>
+    outline(new Graphics(), shipPoints(CORE_RADIUS), CORE_COLOR).circle(0, 0, 6).fill(0xffffff),
 };
 export const APEX_SHAPES = [CORNER, CORE];
 
@@ -199,15 +189,10 @@ export class Apex extends CoreBoss {
     // The walls may have moved in on it.
     if (!this.entering) this.moveBy(0, 0);
     this.corners.forEach((c, i) => {
-      const a = this.angle + (i / 3) * Math.PI * 2;
-      c.x = this.x + Math.cos(a) * CORNER_ORBIT;
-      c.y = this.y + Math.sin(a) * CORNER_ORBIT;
-      c.gfx.rotation = a;
+      this.orbit(c, this.angle + (i / 3) * Math.PI * 2, CORNER_ORBIT);
     });
-    this.core.x = this.x;
-    this.core.y = this.y;
+    this.placeCore();
     this.core.gfx.rotation = this.angle;
-    this.core.gfx.alpha = this.exposed ? 1 : 0.55;
     this.beams = this.phase === 'aim' ? [this.beam(this, this.angle, 0, false)] : [];
   }
 }

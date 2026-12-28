@@ -3,6 +3,7 @@ import { ENEMY } from './config';
 import { FIELD } from './field';
 import { nextId } from './ids';
 import { chase, rand, type Vec } from './math';
+import { polygon } from './shapes';
 
 export type EnemyKind =
   'drifter' | 'seeker' | 'dodger' | 'lancer' | 'splitter' | 'mite' | 'orbiter';
@@ -14,18 +15,22 @@ interface EnemySpec {
   /** Shards dropped when destroyed. */
   shards: number;
   hp: number;
+  /** What it takes from a wave's budget. Tougher enemies cost more. */
+  cost: number;
   color: number;
 }
 
 export const ENEMIES: Record<EnemyKind, EnemySpec> = {
-  drifter: { radius: 16, speed: 110, score: 50, shards: 1, hp: 1, color: 0xff3fd2 },
-  seeker: { radius: 15, speed: 170, score: 100, shards: 1, hp: 1, color: 0x3fe8ff },
-  dodger: { radius: 16, speed: 150, score: 150, shards: 2, hp: 1, color: 0x5dff6a },
-  lancer: { radius: 14, speed: 680, score: 200, shards: 2, hp: 2, color: 0xff4d4d },
-  splitter: { radius: 22, speed: 80, score: 200, shards: 2, hp: 3, color: 0xff9a2e },
-  mite: { radius: 8, speed: 230, score: 25, shards: 0, hp: 1, color: 0xffd23d },
-  orbiter: { radius: 15, speed: 1.3, score: 150, shards: 2, hp: 1, color: 0xa66bff },
+  drifter: { radius: 16, speed: 110, score: 50, shards: 1, hp: 1, cost: 1, color: 0xff3fd2 },
+  seeker: { radius: 15, speed: 170, score: 100, shards: 1, hp: 1, cost: 1.5, color: 0x3fe8ff },
+  dodger: { radius: 16, speed: 150, score: 150, shards: 2, hp: 1, cost: 2, color: 0x5dff6a },
+  lancer: { radius: 14, speed: 680, score: 200, shards: 2, hp: 2, cost: 2.5, color: 0xff4d4d },
+  splitter: { radius: 22, speed: 80, score: 200, shards: 2, hp: 3, cost: 3, color: 0xff9a2e },
+  mite: { radius: 8, speed: 230, score: 25, shards: 0, hp: 1, cost: 0.5, color: 0xffd23d },
+  orbiter: { radius: 15, speed: 1.3, score: 150, shards: 2, hp: 1, cost: 2, color: 0xa66bff },
 };
+
+export const ENEMY_KINDS = Object.keys(ENEMIES) as EnemyKind[];
 
 /** What an enemy can see and do each frame. */
 export interface EnemyContext {
@@ -36,15 +41,6 @@ export interface EnemyContext {
 }
 
 const STROKE = 3;
-
-function polygon(sides: number, r: number, rotation = 0): number[] {
-  const pts: number[] = [];
-  for (let i = 0; i < sides; i++) {
-    const a = rotation + (i / sides) * Math.PI * 2;
-    pts.push(Math.cos(a) * r, Math.sin(a) * r);
-  }
-  return pts;
-}
 
 export function drawEnemy(kind: EnemyKind): Graphics {
   const g = new Graphics();
@@ -160,7 +156,7 @@ export class Enemy {
     return this.hp <= 0;
   }
 
-  /** Called once when the orbiter starts, so it circles from where it spawned. */
+  /** Start circling a target from here: on the first frame, or on turning to another ship. */
   private initOrbit(target: Vec): void {
     this.orbitRadius = Math.max(120, Math.hypot(this.x - target.x, this.y - target.y));
     this.orbitAngle = Math.atan2(this.y - target.y, this.x - target.x);

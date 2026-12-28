@@ -23,6 +23,11 @@ export const pathHit = (a: Vec, b: Vec, r: number, c: Vec, rc: number): boolean 
 
 export const rand = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 
+export const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)];
+
+/** The same angle, from -PI to PI. */
+export const wrapAngle = (angle: number): number => Math.atan2(Math.sin(angle), Math.cos(angle));
+
 /**
  * Which ship to go after: the nearest one, but sticking with the last unless
  * another is clearly nearer, so nothing dithers between two ships.

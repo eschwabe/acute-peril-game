@@ -2,15 +2,8 @@ import { Graphics } from 'pixi.js';
 import { SHOT } from '../config';
 import { FIELD } from '../field';
 import type { Vec } from '../math';
-import {
-  CoreBoss,
-  outline,
-  polygon,
-  turnToward,
-  type BossActions,
-  type Part,
-  type PartShape,
-} from './boss';
+import { outline, polygon } from '../shapes';
+import { CoreBoss, turnToward, type BossActions, type Part, type PartShape } from './boss';
 
 const CORE_COLOR = 0x5dff6a;
 const EMITTER_COLOR = 0xff4d4d;
@@ -130,18 +123,14 @@ export class Crossbeam extends CoreBoss {
     this.beams = [];
     this.emitters.forEach((e, i) => {
       const a = this.angle + (i * Math.PI) / 2;
-      e.x = this.x + Math.cos(a) * EMITTER_ORBIT;
-      e.y = this.y + Math.sin(a) * EMITTER_ORBIT;
-      e.gfx.rotation = a;
+      this.orbit(e, a, EMITTER_ORBIT);
       if (e.hp > 0 && this.phase !== 'drift') this.beams.push(this.beam(e, a, BEAM_WIDTH, live));
     });
     if (this.exposed && this.phase !== 'drift') {
       this.beams.push(this.beam(this, this.aim, BEAM_WIDTH * 1.8, live));
     }
-    this.core.x = this.x;
-    this.core.y = this.y;
+    this.placeCore();
     if (this.exposed) this.core.gfx.rotation = this.aim;
     else this.core.gfx.rotation -= dt * 0.8;
-    this.core.gfx.alpha = this.exposed ? 1 : 0.55;
   }
 }

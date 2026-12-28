@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { bossName, createBoss, type Boss, type BossHit } from '../../src/game/bosses';
+import { bossName, createBoss, partHit, type Boss, type BossHit } from '../../src/game/bosses';
 import { ARENA } from '../../src/game/config';
 import { FIELD } from '../../src/game/field';
+import type { Vec } from '../../src/game/math';
 
 const levels = Array.from({ length: 10 }, (_, i) => i + 1);
 const player = { x: 300, y: 650 };
@@ -37,6 +38,12 @@ const arrived = (level: number) => {
   const b = createBoss(level);
   run(b, 3.5);
   return b;
+};
+
+/** Fire one shot at a spot. */
+const shoot = (b: Boss, at: Vec) => {
+  const p = partHit(b.standing, at, 4);
+  if (p) b.strike(p.id, 1);
 };
 
 /** Bomb it until it falls. Returns every part it lost. */
@@ -77,7 +84,7 @@ describe('bosses', () => {
       expect(b.hp).toBe(b.maxHp);
       run(b, 3.5);
       const seen = run(b, 40, () => {
-        for (const h of b.hazards()) {
+        for (const h of b.standing) {
           expect(h.x).toBeGreaterThan(-60);
           expect(h.x).toBeLessThan(ARENA.width + 60);
           expect(h.y).toBeGreaterThan(-60);
@@ -114,8 +121,8 @@ describe('Crossbeam', () => {
     };
     run(b, 7, watch);
     expect(live).toBe(4);
-    const [emitter] = b.hazards();
-    while (b.hazards().length === 5) b.hitTest(emitter, 4);
+    const [emitter] = b.standing;
+    while (b.standing.length === 5) shoot(b, emitter);
     run(b, 0.1);
     expect(b.beams.length).toBeLessThanOrEqual(3);
   });
@@ -124,14 +131,14 @@ describe('Crossbeam', () => {
 describe('Shattergon', () => {
   it('breaks into two halves, then four shards', () => {
     const b = arrived(3);
-    const counts = [b.hazards().length];
+    const counts = [b.standing.length];
     let last = b.hp;
     while (!b.exposed) {
       b.bomb(12);
       run(b, 0.5);
       expect(b.hp).toBeLessThanOrEqual(last);
       last = b.hp;
-      if (b.hazards().length !== counts.at(-1)) counts.push(b.hazards().length);
+      if (b.standing.length !== counts.at(-1)) counts.push(b.standing.length);
     }
     expect(counts).toEqual([1, 2, 4]);
   });
@@ -145,7 +152,7 @@ describe('Orrery', () => {
     for (let i = 0; i < 64; i++) {
       const a = (i / 64) * Math.PI * 2;
       const before = b.hp;
-      b.hitTest({ x: b.x + Math.cos(a) * 40, y: b.y + Math.sin(a) * 40 }, 4);
+      shoot(b, { x: b.x + Math.cos(a) * 40, y: b.y + Math.sin(a) * 40 });
       if (b.hp < before) through += 1;
       else blocked += 1;
     }

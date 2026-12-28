@@ -6,12 +6,10 @@ export type SoundName =
   | 'dashReady'
   | 'explode'
   | 'gameOver'
-  | 'multiplierUp'
   | 'shard'
   | 'shoot'
   | 'spawn'
   | 'start'
-  | 'upgrade'
   | 'well';
 
 export interface BurstOptions {

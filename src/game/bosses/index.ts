@@ -6,7 +6,7 @@ import { Orrery, ORRERY_SHAPES } from './orrery';
 import { Shattergon, SHATTERGON_SHAPES } from './shattergon';
 
 export { beamHits, drawBeams, partHit } from './boss';
-export type { Beam, Boss, BossHit, BossSound, PartShape } from './boss';
+export type { Beam, Boss, BossHit, BossPart, BossSound, PartShape } from './boss';
 export { drawOrbits } from './orrery';
 
 /** Every shape that a boss can be built from. */

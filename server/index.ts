@@ -1,6 +1,6 @@
 // The game's server, a Cloudflare Worker: co-op rooms, and play stats
-// (stats.ts). Each room is a Durable Object. A room holds two players and passes each one's messages to the other.
-// The game itself runs in the host's browser.
+// (stats.ts). Each room is a Durable Object that holds two players and passes
+// each one's messages to the other. The game itself runs in the host's browser.
 
 import { DurableObject } from 'cloudflare:workers';
 import {
