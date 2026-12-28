@@ -20,7 +20,7 @@
       }
       body {
         margin: 0 auto;
-        max-width: 1000px;
+        max-width: 1280px;
         padding: 20px 16px 48px;
         background: var(--page);
         color: var(--text);
@@ -199,6 +199,10 @@
         <div class="scroll"><table id="by-day"></table></div>
       </section>
       <section>
+        <h2>Where players are</h2>
+        <div class="scroll"><table id="places"></table></div>
+      </section>
+      <section>
         <h2>Latest runs</h2>
         <div class="scroll"><table id="runs"></table></div>
       </section>
@@ -208,7 +212,8 @@
       </section>
       <p class="note">
         A player is a browser, so one person on a phone and a computer counts as two. A visit's end
-        is when the game was last heard from.
+        is when the game was last heard from. Places are worked out from IP addresses, so they are
+        approximate, and a VPN shows its own.
       </p>
     </main>
     <script type="module">
@@ -216,13 +221,29 @@
       const $ = (id) => document.getElementById(id);
       const number = (n) => Math.round(n ?? 0).toLocaleString();
       const time = (ms) =>
-        new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+        new Date(ms).toLocaleString([], {
+          month: 'short',
+          day: 'numeric',
+          hour: 'numeric',
+          minute: '2-digit',
+        });
 
       function duration(seconds) {
         const s = Math.round(seconds ?? 0);
         if (s < 60) return `${s} s`;
         const m = Math.round(s / 60);
         return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+      }
+
+      const countries = new Intl.DisplayNames([], { type: 'region' });
+      function country(code) {
+        if (!code) return 'Not recorded';
+        if (code === 'T1') return 'Tor network';
+        try {
+          return countries.of(code);
+        } catch {
+          return code;
+        }
       }
 
       // Everything is added as text, as anyone can send the game's reports.
@@ -368,8 +389,22 @@
             ['Last heard from', (v) => time(v.seen)],
             ['Length', (v) => duration((v.seen - v.started) / 1000), true],
             ['Player', (v) => v.player],
+            ['Place', (v) => [v.city, v.region, country(v.country)].filter(Boolean).join(', ')],
+            ['IP address', (v) => v.ip ?? ''],
+            ['Network', (v) => v.network ?? ''],
           ],
           stats.recentVisits,
+        );
+        fill(
+          $('places'),
+          [
+            ['Country', (p) => country(p.country)],
+            ['Region', (p) => p.region ?? ''],
+            ['City', (p) => p.city ?? ''],
+            ['Players', (p) => number(p.players), true],
+            ['Visits', (p) => number(p.sessions), true],
+          ],
+          stats.places,
         );
       }
 

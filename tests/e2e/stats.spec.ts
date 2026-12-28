@@ -26,6 +26,7 @@ test('a finished run shows up on the stats page', async ({ page, context }) => {
   await expect(run).toContainText('Solo');
   await expect(run).toContainText('Quit');
   await expect(stats.locator('#visits tr', { hasText: player!.slice(0, 6) })).toBeVisible();
+  await expect(stats.locator('#places tr')).not.toHaveCount(1);
 });
 
 test('playing again starts back at level 1 in the stats', async ({ page }) => {
@@ -45,5 +46,5 @@ test('playing again starts back at level 1 in the stats', async ({ page }) => {
 test('the title screen says what is counted', async ({ page }) => {
   await page.goto('./');
   await page.getByText('Privacy').click();
-  await expect(page.getByText('random ID saved in your browser')).toBeVisible();
+  await expect(page.getByText('your IP address')).toBeVisible();
 });

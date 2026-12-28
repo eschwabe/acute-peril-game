@@ -2,9 +2,17 @@ import type { D1Database } from '@cloudflare/workers-types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { newId, parseReport, type Report, type RunReport } from '../../src/net/report';
-import { readStats, receiveReport, saveReport, sendStats, type StatsEnv } from '../../server/stats';
+import {
+  placeOf,
+  readStats,
+  receiveReport,
+  saveReport,
+  sendStats,
+  type StatsEnv,
+} from '../../server/stats';
 
 const NOW = Date.UTC(2026, 11, 27, 12);
+const NOWHERE = { ip: null, country: null, region: null, city: null, network: null };
 const run = (r: Partial<RunReport> = {}): RunReport => ({
   id: newId(),
   mode: 'solo',
@@ -74,12 +82,12 @@ describe('the stats database', () => {
 
   it('keeps one row for each visit and run, however many reports there are', async () => {
     const first = report({ run: run({ ending: null, score: 0, played: 0, age: 0 }) });
-    await saveReport(db, first, NOW);
+    await saveReport(db, first, NOWHERE, NOW);
     const end = { ...first, age: 160, run: { ...first.run!, ...run({ id: first.run!.id }) } };
-    await saveReport(db, end, NOW + 60_000);
+    await saveReport(db, end, NOWHERE, NOW + 60_000);
     // This one was overtaken by the end.
     const late = { ...end, run: { ...end.run, ending: null, score: 9999 } };
-    await saveReport(db, late, NOW + 61_000);
+    await saveReport(db, late, NOWHERE, NOW + 61_000);
 
     const { totals, recentRuns, recentVisits } = await readStats(db, 0, 0, false);
     expect(totals).toMatchObject({ players: 1, sessions: 1, runs: 1, best: 1000, average: 1000 });
@@ -90,9 +98,9 @@ describe('the stats database', () => {
   });
 
   it('counts a co-op run once, and the time of both players', async () => {
-    await saveReport(db, report({ run: run({ mode: 'host' }) }), NOW);
-    await saveReport(db, report({ run: run({ mode: 'guest' }) }), NOW);
-    await saveReport(db, report({ run: run() }), NOW);
+    await saveReport(db, report({ run: run({ mode: 'host' }) }), NOWHERE, NOW);
+    await saveReport(db, report({ run: run({ mode: 'guest' }) }), NOWHERE, NOW);
+    await saveReport(db, report({ run: run() }), NOWHERE, NOW);
     const { totals } = await readStats(db, 0, 0, false);
     expect(totals).toMatchObject({ players: 3, runs: 2, coop: 1, played: 150 });
   });
@@ -100,8 +108,8 @@ describe('the stats database', () => {
   it("groups by the viewer's day, and leaves out what is too old", async () => {
     const player = newId();
     const late = Date.UTC(2026, 11, 28, 2);
-    await saveReport(db, report({ player, age: 0 }), late - 48 * 3_600_000);
-    await saveReport(db, report({ player, age: 0, run: run({ age: 0 }) }), late);
+    await saveReport(db, report({ player, age: 0 }), NOWHERE, late - 48 * 3_600_000);
+    await saveReport(db, report({ player, age: 0, run: run({ age: 0 }) }), NOWHERE, late);
     const since = late - 3_600_000;
     const utc = await readStats(db, since, 0, false);
     expect(utc.visitDays).toEqual([{ day: '2026-12-28', sessions: 1, players: 1 }]);
@@ -109,6 +117,48 @@ describe('the stats database', () => {
     expect(pacific.runDays).toMatchObject([{ day: '2026-12-27', runs: 1 }]);
     const all = await readStats(db, 0, 0, true);
     expect(all.visitDays).toEqual([{ day: '2026-12', sessions: 2, players: 1 }]);
+  });
+
+  it('keeps the address and place of each visit', async () => {
+    const send = async (r: Report, ip: string, cf: object) => {
+      const init = { method: 'POST', body: JSON.stringify(r), headers: { 'CF-Connecting-IP': ip } };
+      await receiveReport(Object.assign(new Request('http://game', init), { cf }), { DB: db });
+    };
+    const austin = {
+      country: 'US',
+      region: 'Texas',
+      city: 'Austin',
+      asOrganization: 'Example ISP',
+    };
+    const visit = report();
+    await send(visit, '192.0.2.1', austin);
+    // The same visit, after moving to another network.
+    await send(visit, '192.0.2.2', { country: 'US' });
+    await send(report({ player: visit.player }), '192.0.2.1', austin);
+    await send(report(), '2001:db8::1', { country: 'FR' });
+
+    const { places, recentVisits } = await readStats(db, 0, 0, false);
+    expect(places).toEqual([
+      { country: 'US', region: 'Texas', city: 'Austin', players: 1, sessions: 2 },
+      { country: 'FR', region: null, city: null, players: 1, sessions: 1 },
+    ]);
+    expect(new Set(recentVisits.map((v) => v.ip))).toEqual(new Set(['192.0.2.1', '2001:db8::1']));
+    expect(recentVisits.find((v) => v.city)).toMatchObject({ network: 'Example ISP' });
+  });
+
+  it('adds places to a database from before they were kept', async () => {
+    await saveReport(db, report(), NOWHERE, NOW);
+    await db.prepare('DROP TABLE places').run();
+    const { totals, places } = await readStats(db, 0, 0, false);
+    expect(totals).toMatchObject({ sessions: 1 });
+    expect(places).toMatchObject([{ country: null, players: 1 }]);
+    await db.prepare('DROP TABLE places').run();
+    await saveReport(db, report(), { ...NOWHERE, country: 'FR' }, NOW);
+    expect((await readStats(db, 0, 0, false)).places).toHaveLength(2);
+  });
+
+  it('does without a place if Cloudflare gives none', () => {
+    expect(placeOf(new Request('http://game'))).toEqual(NOWHERE);
   });
 
   it('only shows the stats to someone with the password', async () => {
@@ -119,7 +169,7 @@ describe('the stats database', () => {
         }),
         env,
       );
-    await saveReport(db, report(), Date.now());
+    await saveReport(db, report(), NOWHERE, Date.now());
     const env = { DB: db, STATS_KEY: 'pa ss é' };
     expect((await ask('wrong', env)).status).toBe(401);
     expect((await ask('', { DB: db })).status).toBe(503);

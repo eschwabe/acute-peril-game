@@ -134,7 +134,7 @@ somewhere else, build it with
 ## Play stats
 
 The Worker can also keep play stats in a Cloudflare D1 database: visits, runs,
-scores, play time and how many browsers have played. They are on a private page
+scores, play time, how many browsers have played and from where. They are on a private page
 at `/stats` on the Worker's site.
 
 To see it work on your own computer, run `npm run dev:online`, play a run, and
@@ -164,8 +164,14 @@ What it counts:
 - **Runs** that start at a later level with `?level=N` aren't counted.
 - Reports come from the players' browsers, so they can be faked.
 
-No names, email addresses or IP addresses are stored. The title screen has a
-short privacy note.
+- **Places** come from Cloudflare, which looks up each request's IP address for
+  free: country, region, city and network. They are approximate.
+
+Each visit's IP address and place are stored until you delete them, and the
+title screen's privacy note says that they are recorded. IP addresses count as
+personal data in some countries. To delete them all, run this in the database's
+console in the Cloudflare dashboard: `UPDATE places SET ip = NULL`. No names or
+email addresses are stored.
 
 ## Tests
 
