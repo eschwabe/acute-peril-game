@@ -137,17 +137,18 @@ at `/stats` on the Worker's site.
 To see it work on your own computer, run `npm run dev:online`, play a run, and
 open `/stats` at the address it prints. The password there is `local`.
 
-To turn it on in your Cloudflare account:
+To use your own Cloudflare account:
 
 1. In the dashboard, create a D1 database named `acute-peril-stats` and copy
    its ID.
-2. In `wrangler.jsonc`, uncomment the `d1_databases` line and paste the ID. It
-   isn't a secret.
+2. In `wrangler.jsonc`, replace the `database_id` with it. The ID isn't a
+   secret. Without a database, remove the first `d1_databases` instead, or the
+   deploy fails.
 3. In the Worker's settings, add a secret named `STATS_KEY`: a long password of
    your choice, for the stats page.
 4. Deploy. The tables are created with the first report.
 
-Without these steps, or when the free daily limit is used up, the game plays the
+Without a database, or when the free daily limit is used up, the game plays the
 same and nothing is counted. The `dist/` folder from a plain `npm run build`
 sends no reports at all, unless it was built with `VITE_ROOM_SERVER` as above.
 

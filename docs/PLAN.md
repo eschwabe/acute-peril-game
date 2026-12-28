@@ -152,7 +152,7 @@ to the other. Each step is its own pull request.
 - Players are told apart by a random ID in the browser. No personal details.
 - Each report repeats the whole state of the visit and run, so a lost one does
   little harm. The game never waits for an answer.
-- Waiting for the Cloudflare account to be connected; the README has the steps.
+- The README has the steps for using another Cloudflare account.
 
 ## Future features
 

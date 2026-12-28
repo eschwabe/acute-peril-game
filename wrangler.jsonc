@@ -17,11 +17,15 @@
     // "https://example.com". The game hosted here can always use them.
     "ALLOWED_ORIGINS": "",
   },
-  // Play stats need a D1 database here. Until it has one, a deploy still works
-  // and the game's reports are ignored. Don't add it without the database_id:
-  // Wrangler would try to create the database, which builds in the Cloudflare
-  // dashboard aren't allowed to do by default. See the README.
-  // "d1_databases": [{ "binding": "DB", "database_name": "acute-peril-stats", "database_id": "" }],
+  // Where the play stats are kept. To deploy to another Cloudflare account, use
+  // that account's database here, or take this out to go without stats.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "acute-peril-stats",
+      "database_id": "b1e808b3-4040-4562-a45c-c8b93ed0c25f",
+    },
+  ],
 
   // For running on this computer: `npm run dev:online` and the end-to-end tests.
   // Its database is a local file, and its stats page's password is "local".
