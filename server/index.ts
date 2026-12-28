@@ -1,5 +1,5 @@
-// The co-op room service: a Cloudflare Worker with one Durable Object per
-// room. A room holds two players and passes each one's messages to the other.
+// The game's server, a Cloudflare Worker: co-op rooms, and play stats
+// (stats.ts). Each room is a Durable Object. A room holds two players and passes each one's messages to the other.
 // The game itself runs in the host's browser.
 
 import { DurableObject } from 'cloudflare:workers';
@@ -11,8 +11,10 @@ import {
   type Role,
   type RoomMessage,
 } from '../src/net/protocol';
+import { receiveReport, sendStats, type StatsEnv } from './stats';
+import statsPage from './stats.html';
 
-interface Env {
+interface Env extends StatsEnv {
   ROOMS: DurableObjectNamespace<Room>;
   ALLOWED_ORIGINS: string;
 }
@@ -20,6 +22,12 @@ interface Env {
 export default {
   async fetch(request, env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === '/stats') return showStatsPage();
+    if (url.pathname === '/api/stats') {
+      if (request.method === 'GET') return sendStats(request, env);
+      if (request.method !== 'POST') return new Response('Not allowed', { status: 405 });
+      return fromGame(request, env) ? receiveReport(request, env) : wrongOrigin();
+    }
     const code = parseCode(url.pathname.match(/^\/api\/rooms\/(\w+)$/)?.[1] ?? '');
     const role = url.searchParams.get('role');
     if (!code || (role !== 'host' && role !== 'guest')) {
@@ -28,15 +36,31 @@ export default {
     if (request.headers.get('Upgrade') !== 'websocket') {
       return new Response('Expected a WebSocket', { status: 426 });
     }
-    // Keeps other sites' pages from using up the free daily allowance.
-    const origin = request.headers.get('Origin') ?? '';
-    const allowed = env.ALLOWED_ORIGINS.split(',').map((o) => o.trim());
-    if (origin !== url.origin && !(origin && allowed.includes(origin))) {
-      return new Response('Origin not allowed', { status: 403 });
-    }
+    if (!fromGame(request, env)) return wrongOrigin();
     return env.ROOMS.getByName(code).fetch(request);
   },
 } satisfies ExportedHandler<Env>;
+
+/** Keeps other sites' pages from using up the free daily allowance. */
+function fromGame(request: Request, env: Env): boolean {
+  const origin = request.headers.get('Origin') ?? '';
+  const allowed = env.ALLOWED_ORIGINS.split(',').map((o) => o.trim());
+  return origin === new URL(request.url).origin || (origin !== '' && allowed.includes(origin));
+}
+
+const wrongOrigin = () => new Response('Origin not allowed', { status: 403 });
+
+/** The page itself is no secret; it asks for the password to get the stats. */
+function showStatsPage(): Response {
+  return new Response(statsPage, {
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy':
+        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
+        "connect-src 'self'; frame-ancestors 'none'",
+    },
+  });
+}
 
 /** Kept with each connection, to recognize a player who comes back. */
 interface Seat {

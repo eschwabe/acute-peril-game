@@ -56,6 +56,7 @@ export class Director {
 
   /** Forget the last run. */
   reset(): void {
+    this.level = 1;
     this.wave = null;
     this.waveDone = false;
     this.clearTimer = 0;

@@ -1,5 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
-import { expect, info, test, until } from './peril';
+import { expect, info, reportsOf, test, until } from './peril';
 
 const ONLINE = 'http://localhost:8787';
 
@@ -24,7 +24,9 @@ async function open(page: Page, query = ''): Promise<void> {
     wires.sockets = [];
     window.WebSocket = class extends WebSocket {
       constructor(url: string | URL) {
-        super(wires.offline ? 'ws://localhost:1' : url);
+        // Nothing listens on this port. It can't be one that browsers block, such
+        // as 1: WebKit then never says that the connection closed.
+        super(wires.offline ? 'ws://localhost:65000' : url);
         wires.sockets.push(this);
       }
     };
@@ -34,8 +36,8 @@ async function open(page: Page, query = ''): Promise<void> {
 }
 
 /** Start a room from the title screen and return its code. */
-async function host(page: Page): Promise<string> {
-  await open(page);
+async function host(page: Page, query = ''): Promise<string> {
+  await open(page, query);
   await page.getByRole('button', { name: 'Play with a friend' }).click();
   await page.getByRole('button', { name: 'Start a room' }).click();
   await expect(page.getByText('Your room is ready')).toBeVisible();
@@ -175,7 +177,8 @@ test('a guest who drops out gets back into the run', async ({ page, context }) =
   const { score } = await info(page);
   expect(score).toBeGreaterThan(0);
 
-  // Back again, with the same score and upgrades.
+  // Back again after at least one failed try, with the same score and upgrades.
+  await guest.waitForFunction(() => (window as unknown as Wires).sockets.length > 1);
   await reconnect(guest);
   for (const [p, me] of [
     [page, 0],
@@ -187,6 +190,47 @@ test('a guest who drops out gets back into the run', async ({ page, context }) =
       (i) => i.state === 'playing' && i.score >= score && i.crew[1 - me]?.wingmen === 1,
     );
   }
+});
+
+test("the guest's stats follow the host's runs", async ({ page, context }) => {
+  const code = await host(page);
+  const guest = await context.newPage();
+  const reports = reportsOf(guest);
+  const runs = () => new Set(reports.flatMap((r) => r.run?.id ?? [])).size;
+  await open(guest, `?room=${code}`);
+  await until(guest, 'the run starts', (i) => i.state === 'playing');
+  expect(runs()).toBe(1);
+
+  // Back into the same run.
+  await cut(guest);
+  await until(guest, 'the run waits', (i) => i.state === 'paused');
+  await page.keyboard.press('KeyP');
+  await until(guest, 'the guest is back', (i) => i.state === 'playing');
+  expect(runs()).toBe(1);
+
+  // The host starts over while the guest is away, so this is another run.
+  await cut(guest, true);
+  await until(page, 'the run waits', (i) => i.state === 'paused');
+  await page.evaluate(() => window.__peril.goTo(1, 1));
+  await reconnect(guest);
+  await until(guest, 'the guest is in the new run', (i) => i.state === 'playing');
+  await expect.poll(runs).toBe(2);
+  expect(reports.at(-2)?.run?.ending).toBe('quit');
+});
+
+test('a co-op run that starts further on is not counted', async ({ page, context }) => {
+  const reports = reportsOf(page);
+  const code = await host(page, '?level=3');
+  const guest = await context.newPage();
+  const theirs = reportsOf(guest);
+  await open(guest, `?room=${code}`);
+  await until(guest, 'the run starts', (i) => i.state === 'playing' && i.level === 3);
+  await page.keyboard.press('KeyP');
+  await until(page, 'the game pauses', (i) => i.state === 'paused');
+  await page.keyboard.press('KeyQ');
+  await expect(guest.getByText('Your friend left')).toBeVisible();
+  expect(theirs.length).toBeGreaterThan(0);
+  expect([...reports, ...theirs].filter((r) => r.run)).toEqual([]);
 });
 
 test('a host who drops out keeps the run and the guest', async ({ page, context }) => {

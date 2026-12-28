@@ -103,7 +103,7 @@ friend the link or the code. The run starts when they join. A player who drops
 out can come back to the same run. The number in the
 bottom-left corner is the round trip between the two browsers.
 
-The host's browser runs the game. A small Cloudflare Worker (`server/`) gives
+The host's browser runs the game. A small Cloudflare Worker (`server/index.ts`) gives
 each room a Durable Object that passes messages between the two players. The
 same Worker serves a copy of the game.
 
@@ -127,6 +127,41 @@ The rooms are only there when the Worker serves the game. If the game is hosted
 somewhere else, build it with
 `VITE_ROOM_SERVER=https://<your worker>` and add that site to
 `ALLOWED_ORIGINS` in `wrangler.jsonc`.
+
+## Play stats
+
+The Worker can also keep play stats in a Cloudflare D1 database: visits, runs,
+scores, play time and how many browsers have played. They are on a private page
+at `/stats` on the Worker's site.
+
+To see it work on your own computer, run `npm run dev:online`, play a run, and
+open `/stats` at the address it prints. The password there is `local`.
+
+To turn it on in your Cloudflare account:
+
+1. In the dashboard, create a D1 database named `acute-peril-stats` and copy
+   its ID.
+2. In `wrangler.jsonc`, uncomment the `d1_databases` line and paste the ID. It
+   isn't a secret.
+3. In the Worker's settings, add a secret named `STATS_KEY`: a long password of
+   your choice, for the stats page.
+4. Deploy. The tables are created with the first report.
+
+Without these steps, or when the free daily limit is used up, the game plays the
+same and nothing is counted. The `dist/` folder from a plain `npm run build`
+sends no reports at all, unless it was built with `VITE_ROOM_SERVER` as above.
+
+What it counts:
+
+- **Players** are browsers, told apart by a random ID kept in localStorage. One
+  person on a phone and a computer counts as two.
+- **Visits** end when the game was last heard from. It checks in every 5
+  minutes and when the page is hidden.
+- **Runs** that start at a later level with `?level=N` aren't counted.
+- Reports come from the players' browsers, so they can be faked.
+
+No names, email addresses or IP addresses are stored. The title screen has a
+short privacy note.
 
 ## Tests
 

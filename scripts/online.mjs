@@ -21,10 +21,12 @@ function showAddresses() {
   for (const url of addresses) console.log(`    ${url}`);
   if (!addresses.length)
     console.log(`    No network found. On this computer: http://localhost:${PORT}`);
+  console.log('\n  Play stats are at /stats, with the password "local".');
   console.log('\n  Press Ctrl+C to stop.\n');
 }
 
-const server = spawn(process.execPath, [WRANGLER, 'dev', '--ip', '0.0.0.0', '--port', PORT], {
+const options = ['--env', 'local', '--ip', '0.0.0.0', '--port', PORT];
+const server = spawn(process.execPath, [WRANGLER, 'dev', ...options], {
   // Without a terminal of its own, Wrangler prints plain lines, so the
   // addresses stay on screen.
   stdio: ['ignore', 'pipe', 'inherit'],

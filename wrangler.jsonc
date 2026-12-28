@@ -1,5 +1,5 @@
 {
-  // The co-op room service, which also hosts a copy of the game to test with.
+  // The co-op rooms and play stats, along with a copy of the game.
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "acute-peril",
   "main": "server/index.ts",
@@ -16,5 +16,28 @@
     // Other sites allowed to use the rooms, separated by commas, such as
     // "https://example.com". The game hosted here can always use them.
     "ALLOWED_ORIGINS": "",
+  },
+  // Play stats need a D1 database here. Until it has one, a deploy still works
+  // and the game's reports are ignored. Don't add it without the database_id:
+  // Wrangler would try to create the database, which builds in the Cloudflare
+  // dashboard aren't allowed to do by default. See the README.
+  // "d1_databases": [{ "binding": "DB", "database_name": "acute-peril-stats", "database_id": "" }],
+
+  // For running on this computer: `npm run dev:online` and the end-to-end tests.
+  // Its database is a local file, and its stats page's password is "local".
+  "env": {
+    "local": {
+      "durable_objects": {
+        "bindings": [{ "name": "ROOMS", "class_name": "Room" }],
+      },
+      "d1_databases": [
+        { "binding": "DB", "database_name": "acute-peril-stats", "database_id": "local" },
+      ],
+      "vars": {
+        // Where the end-to-end tests serve the game.
+        "ALLOWED_ORIGINS": "http://localhost:4173",
+        "STATS_KEY": "local",
+      },
+    },
   },
 }

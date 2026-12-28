@@ -16,7 +16,9 @@ import { safeArea } from './input/viewport';
 import type { State, Table } from './net/coop';
 import { INVITE_HEIGHT } from './net/lobby';
 import { Mirror } from './net/mirror';
+import { PrivacyNote } from './net/privacy';
 import { Session } from './net/session';
+import { Stats } from './net/stats';
 import { installTestTools } from './test-tools';
 import { playSound, Sfx } from './view/audio';
 import { Hud } from './view/hud';
@@ -33,6 +35,11 @@ export class App implements Table, RunEvents {
   readonly stage: Stage;
   readonly hud = new Hud();
   readonly picker = new UpgradePicker();
+  private readonly privacy = new PrivacyNote();
+  private readonly stats = new Stats(() => ({
+    score: this.run.score.points,
+    level: this.run.director.level,
+  }));
   /** What a second ship flown from this browser was last told to do; only tests have one. */
   friendSteering: Steering = {
     move: { x: 0, y: 0 },
@@ -114,13 +121,21 @@ export class App implements Table, RunEvents {
     this.updateHud();
   }
 
-  /** Clear the arena and show it, for a new run. */
-  begin(): void {
+  get statsRun(): string | null {
+    return this.stats.runId;
+  }
+
+  /** Clear the arena and show it, for a new run. A guest's has the host's stats ID. */
+  begin(hostRun: string | null = null): void {
+    const { guest, host } = this.coop;
+    const back = !!guest && this.stats.isIn(hostRun);
+    // While the score is still there to report.
+    if (!back) this.stats.endRun('quit');
     // The guest's list of ships is the other way round.
     this.run.reset(!!this.coop.guest);
     this.coop.mirror.clear();
     this.picker.close();
-    this.coop.lobby.offer(false);
+    this.offerExtras(false);
     this.coop.lobby.hide();
     this.stage.reset();
     this.hud.reset();
@@ -128,6 +143,12 @@ export class App implements Table, RunEvents {
     this.hud.view.visible = true;
     this.state = 'playing';
     this.updateHud();
+    // A run that starts further on, for testing, would skew the stats.
+    if (guest) {
+      if (hostRun && !back) this.stats.startRun('guest', hostRun);
+    } else if (!startsAhead()) {
+      this.stats.startRun(host ? 'host' : 'solo');
+    }
   }
 
   pause(): void {
@@ -169,6 +190,7 @@ export class App implements Table, RunEvents {
     const { arena, score, director } = this.run;
     this.updateHud();
     this.state = 'over';
+    this.stats.endRun('over');
     this.overTimer = 0;
     for (const p of arena.crew) p.hide();
     this.hud.hideBanner();
@@ -196,7 +218,7 @@ export class App implements Table, RunEvents {
 
   /** The lobby panel is about to show, over the title screen's drifting enemies. */
   openLobby(): void {
-    this.coop.lobby.offer(false);
+    this.offerExtras(false);
     this.menu.hide();
     this.state = 'lobby';
   }
@@ -211,6 +233,7 @@ export class App implements Table, RunEvents {
 
   /** Clear away a run and the friend in it. */
   endRun(): void {
+    this.stats.endRun('quit');
     this.run.end();
     this.coop.end();
     this.stage.hidePopup();
@@ -228,7 +251,7 @@ export class App implements Table, RunEvents {
     this.hud.hideBanner();
     this.run.arena.speedScale = 1;
     this.sfx.setIntensity(0);
-    this.coop.lobby.offer(true);
+    this.offerExtras(true);
     const [best] = loadScores('coop');
     this.showMenu({
       title: 'ACUTE PERIL',
@@ -238,6 +261,12 @@ export class App implements Table, RunEvents {
         (best ? `\n\nBEST TOGETHER  ${best.score}` : ''),
       logo: true,
     });
+  }
+
+  /** Show or hide what the title screen has below its menu. */
+  private offerExtras(shown: boolean): void {
+    this.coop.lobby.offer(shown);
+    this.privacy.show(shown && this.stats.on);
   }
 
   private showMenu(page: Page): void {
@@ -413,6 +442,7 @@ export class App implements Table, RunEvents {
   }
 
   private updatePlaying(dt: number, now: number): void {
+    this.stats.addTime(dt);
     const { guest, host } = this.coop;
     const steer = (p: Pilot) => this.steer(p);
     if (!guest) this.run.update(dt, this.time, steer, host?.friend(now));
@@ -578,6 +608,12 @@ export class App implements Table, RunEvents {
     if (this.touch.active && h > w) safe.top = this.touch.topButtonsBottom;
     this.picker.layout(w, h, safe, this.touch.active);
   }
+}
+
+/** Whether the page's address asks for a later start. */
+function startsAhead(): boolean {
+  const { level, index } = startingPoint();
+  return level > 1 || index > 1;
 }
 
 /**

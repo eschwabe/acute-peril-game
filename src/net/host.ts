@@ -58,6 +58,7 @@ export class Host {
     const [me, friend] = arena.crew;
     const info: HostInfo = {
       run: this.runs,
+      statsRun: this.table.statsRun,
       state,
       score: score.points,
       lives: score.lives,

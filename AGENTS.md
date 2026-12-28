@@ -4,7 +4,7 @@ Guidance for coding agents working in this repository.
 
 ## Overview
 
-Acute Peril is a twin-stick arena shooter for the browser, built with TypeScript, PixiJS and Vite. It ships as a static site with no image or sound files: shapes are drawn in code and audio is synthesized. Single-player needs no server. Two-player co-op uses a small Cloudflare Worker to pass messages between browsers; see `docs/PLAN.md`.
+Acute Peril is a twin-stick arena shooter for the browser, built with TypeScript, PixiJS and Vite. It ships as a static site with no image or sound files: shapes are drawn in code and audio is synthesized. Single-player needs no server. Two-player co-op uses a small Cloudflare Worker to pass messages between browsers, and the same Worker keeps optional play stats; see `docs/PLAN.md`.
 
 ## Commands
 
@@ -39,7 +39,8 @@ npm run test:e2e -- --project=chromium         # or webkit, iphone
 - `src/view/`: the HUD, menus, upgrade picker, effects and sound. `layout.ts` works out where everything goes on a screen.
 - `src/input/`: keyboard, mouse and touch input, and phone page setup.
 - `src/net/`: co-op. `session.ts` handles the lobby and connection, `host.ts` and `guest.ts` each side of the game, and `coop.ts` lists what they send each other. `sprites.ts` is how the host lists what is in the arena, and `mirror.ts` the guest's copy of it.
-- `server/`: the Cloudflare Worker with the co-op rooms.
+  - `stats.ts` reports visits and runs for the play stats; `report.ts` is what it sends. Only builds with a stats service report anything (`VITE_STATS` or `VITE_ROOM_SERVER`).
+- `server/`: the Cloudflare Worker. `index.ts` has the co-op rooms, `stats.ts` the play stats in D1, and `stats.html` their page. It must keep working without the database.
 - `src/test-tools.ts`: the `window.__peril` helpers.
 - `tests/unit/`: game rules. `tests/e2e/`: the built game in real browsers.
 - `docs/DESIGN.md`: controls, enemies, scoring and style. Update it when behavior changes.

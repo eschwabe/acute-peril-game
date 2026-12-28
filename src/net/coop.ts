@@ -27,6 +27,8 @@ export interface PilotState {
 export interface HostInfo {
   /** Goes up by one with each new run. */
   run: number;
+  /** The run's ID in the play stats, or null if it isn't counted. */
+  statsRun: string | null;
   state: RunState;
   score: number;
   lives: number;
@@ -76,10 +78,12 @@ export function shipState({ ship, firing }: Pilot): ShipState {
 export interface Table {
   readonly state: State;
   readonly run: Run;
+  /** The current run's ID in the play stats, or null if it isn't counted. */
+  readonly statsRun: string | null;
   /** Start a run of our own. */
   start(): void;
-  /** Clear the arena and show it, for a run that the host started. */
-  begin(): void;
+  /** Clear the arena and show it, for a run that the host started or that we came back to. */
+  begin(hostRun: string | null): void;
   pause(): void;
   resume(): void;
   gameOver(): void;

@@ -13,10 +13,10 @@
     "preview": "vite preview",
     "typecheck:tests": "tsc --noEmit -p tsconfig.test.json",
     "test": "vitest run",
-    "test:e2e": "vite build --outDir dist-e2e/release && VITE_TEST_TOOLS=1 vite build --outDir dist-e2e/test && playwright test",
+    "test:e2e": "vite build --outDir dist-e2e/release && VITE_TEST_TOOLS=1 VITE_ROOM_SERVER=http://localhost:8787 vite build --outDir dist-e2e/test && playwright test",
     "typecheck:server": "tsc -p server/tsconfig.json",
-    "dev:online": "npm run build && node scripts/online.mjs",
-    "deploy": "npm run build && wrangler deploy",
+    "dev:online": "VITE_STATS=1 npm run build && node scripts/online.mjs",
+    "deploy": "VITE_STATS=1 npm run build && wrangler deploy --env=\"\"",
     "lint": "oxlint --type-aware --deny-warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
