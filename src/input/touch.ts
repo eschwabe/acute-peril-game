@@ -1,15 +1,14 @@
 // Touch controls: two floating virtual sticks plus a few on-screen buttons.
+// `view/touch-view.ts` draws them.
 // The left half of the screen moves, the right half aims and fires. Each stick
 // appears where the thumb lands. On a desktop nothing shows until the first
 // touch, so mouse and keyboard players never see any of it.
 
-import { Container, Graphics, Text } from 'pixi.js';
-import { COLORS } from '../game/config';
 import { clamp, type Vec } from '../game/math';
-import { FONT } from '../view/style';
 import type { Insets } from './viewport';
 
-export type ButtonId = 'pause' | 'mute' | 'music' | 'bomb' | 'dash' | 'quit';
+const BUTTONS = ['pause', 'mute', 'music', 'bomb', 'dash', 'quit'] as const;
+export type ButtonId = (typeof BUTTONS)[number];
 
 interface Stick {
   id: number;
@@ -19,7 +18,14 @@ interface Stick {
   y: number;
 }
 
-interface Button {
+/** A stick on the screen: held, or a hint of where it goes. */
+export interface StickLook {
+  base: Vec;
+  thumb: Vec;
+  hint: boolean;
+}
+
+export interface Button {
   id: ButtonId;
   x: number;
   y: number;
@@ -30,16 +36,7 @@ interface Button {
   /** Bombs left, or how far the dash has recharged (0 to 1). */
   count: number;
   held: boolean;
-  /** What the drawing shows, to redraw it only when that changes. */
-  drawn: string;
-  root: Container;
-  gfx: Graphics;
-  label?: Text;
 }
-
-const MOVE_COLOR = 0x3fe8ff;
-const AIM_COLOR = COLORS.player;
-const BUTTON_COLOR = COLORS.quiet;
 
 export class TouchControls {
   /** True once the player has used touch; false again after mouse use. */
@@ -48,8 +45,9 @@ export class TouchControls {
   onActiveChange: () => void = () => {};
   /** When false (menus), every touch is a plain tap. */
   sticksEnabled = false;
-  readonly view = new Container();
 
+  /** How far a thumb can push a stick, in pixels. */
+  radius = 60;
   /** Move stick push in screen space, length 0..1. */
   moveX = 0;
   moveY = 0;
@@ -65,8 +63,7 @@ export class TouchControls {
   tapX = 0;
   tapY = 0;
 
-  private readonly sticksGfx = new Graphics();
-  private readonly buttons = new Map<ButtonId, Button>();
+  private readonly byId = new Map<ButtonId, Button>();
   private readonly pressed = new Set<ButtonId>();
   private readonly roles = new Map<number, 'tap' | 'stick' | ButtonId>();
   private move: Stick | null = null;
@@ -74,52 +71,18 @@ export class TouchControls {
   private usedMove = false;
   private usedAim = false;
   private w = 0;
-  private radius = 60;
   private hintMove = { x: 0, y: 0 };
   private hintAim = { x: 0, y: 0 };
 
   constructor(target: HTMLElement) {
-    this.view.visible = false;
-    this.view.addChild(this.sticksGfx);
-    for (const id of ['pause', 'mute', 'music', 'bomb', 'dash', 'quit'] as ButtonId[]) {
-      const b: Button = {
-        id,
-        x: 0,
-        y: 0,
-        r: 20,
-        visible: false,
-        on: true,
-        count: 0,
-        held: false,
-        drawn: '',
-        root: new Container(),
-        gfx: new Graphics(),
-      };
-      b.root.addChild(b.gfx);
-      if (id === 'quit') {
-        b.label = new Text({
-          text: 'QUIT',
-          style: { fontFamily: FONT, fontSize: 15, fill: COLORS.text, letterSpacing: 2 },
-        });
-        b.label.anchor.set(0.5);
-        b.root.addChild(b.label);
-      } else if (id === 'bomb') {
-        b.label = new Text({
-          text: '',
-          style: { fontFamily: FONT, fontSize: 13, fill: COLORS.text, fontWeight: 'bold' },
-        });
-        b.label.anchor.set(0.5);
-        b.root.addChild(b.label);
-      }
-      this.buttons.set(id, b);
-      this.view.addChild(b.root);
+    for (const id of BUTTONS) {
+      this.byId.set(id, { id, x: 0, y: 0, r: 20, visible: false, on: true, count: 0, held: false });
     }
 
     // Phones and tablets (no hover, coarse pointer) start in touch mode so the
     // title screen already shows touch help. Desktops wait for a real touch.
     if (window.matchMedia?.('(hover: none) and (pointer: coarse)').matches) {
       this.active = true;
-      this.view.visible = true;
     }
 
     // Stop iOS from turning touches into double-tap zoom, text selection or
@@ -143,7 +106,6 @@ export class TouchControls {
   private setActive(active: boolean): void {
     if (this.active === active) return;
     this.active = active;
-    this.view.visible = active;
     if (!active) this.releaseAll();
     this.onActiveChange();
   }
@@ -221,7 +183,7 @@ export class TouchControls {
       if (this.aim?.id === e.pointerId) this.aim = null;
       this.updateSticks();
     } else {
-      const b = this.buttons.get(role);
+      const b = this.byId.get(role);
       if (b) b.held = false;
     }
   }
@@ -230,12 +192,12 @@ export class TouchControls {
     this.roles.clear();
     this.move = null;
     this.aim = null;
-    for (const b of this.buttons.values()) b.held = false;
+    for (const b of this.byId.values()) b.held = false;
     this.updateSticks();
   }
 
   private hitButton(x: number, y: number): Button | null {
-    for (const b of this.buttons.values()) {
+    for (const b of this.byId.values()) {
       const slop = 10;
       if (!b.visible) continue;
       // The quit button is a wide pill; the rest are circles.
@@ -284,7 +246,7 @@ export class TouchControls {
   }
 
   setButton(id: ButtonId, visible: boolean, on = true, count = 0): void {
-    const b = this.buttons.get(id)!;
+    const b = this.byId.get(id)!;
     b.visible = visible;
     b.on = on;
     b.count = count;
@@ -306,7 +268,7 @@ export class TouchControls {
     this.place('bomb', w - inset.right - 18 - bombR, h - inset.bottom - 18 - bombR, bombR);
     // The dash button sits next to the bomb: above it in landscape, where the
     // thumb rests by the edge, and beside it in portrait.
-    const bomb = this.buttons.get('bomb')!;
+    const bomb = this.byId.get('bomb')!;
     const step = bombR * 2 + 22;
     if (w > h) this.place('dash', bomb.x, bomb.y - step, bombR);
     else this.place('dash', bomb.x - step, bomb.y, bombR);
@@ -318,164 +280,36 @@ export class TouchControls {
     this.hintAim = { x: w - inset.right - Math.max(this.radius + 30, w * 0.16) - bombR, y: hintY };
   }
 
+  get buttons(): Iterable<Readonly<Button>> {
+    return this.byId.values();
+  }
+
+  /** What to show of each stick. Hints show where they go until each one has been used. */
+  get sticks(): { move: StickLook | null; aim: StickLook | null } {
+    if (!this.sticksEnabled) return { move: null, aim: null };
+    return {
+      move: stickLook(this.move, this.usedMove ? null : this.hintMove),
+      aim: stickLook(this.aim, this.usedAim ? null : this.hintAim),
+    };
+  }
+
   /** Left edge of the top-right button row, for keeping the HUD clear of it. */
   get topButtonsLeft(): number {
-    const b = this.buttons.get('music')!;
+    const b = this.byId.get('music')!;
     return b.x - b.r;
   }
 
   /** Bottom edge of the top-right button row. */
   get topButtonsBottom(): number {
-    const b = this.buttons.get('pause')!;
+    const b = this.byId.get('pause')!;
     return b.y + b.r;
   }
 
   private place(id: ButtonId, x: number, y: number, r: number): void {
-    const b = this.buttons.get(id)!;
+    const b = this.byId.get(id)!;
     b.x = x;
     b.y = y;
     b.r = r;
-  }
-
-  /** Redraw sticks and buttons. Call once per frame. */
-  draw(time: number): void {
-    if (!this.active) return;
-    const g = this.sticksGfx.clear();
-    if (this.sticksEnabled) {
-      // Faint hints show where the sticks go until each one has been used.
-      const faint = 0.35 + 0.15 * Math.sin(time * 3);
-      if (this.move) this.ring(g, { x: this.move.ox, y: this.move.oy }, this.move, MOVE_COLOR, 1);
-      else if (!this.usedMove) this.ring(g, this.hintMove, this.hintMove, MOVE_COLOR, faint);
-      if (this.aim) this.ring(g, { x: this.aim.ox, y: this.aim.oy }, this.aim, AIM_COLOR, 1);
-      else if (!this.usedAim) this.ring(g, this.hintAim, this.hintAim, AIM_COLOR, faint);
-    }
-    for (const b of this.buttons.values()) this.drawButton(b);
-  }
-
-  private ring(g: Graphics, { x, y }: Vec, thumb: Vec, color: number, alpha: number): void {
-    const r = this.radius;
-    // A wide faint stroke under a thin bright one reads as a neon glow.
-    g.circle(x, y, r)
-      .fill({ color, alpha: 0.05 * alpha })
-      .stroke({ width: 8, color, alpha: 0.12 * alpha })
-      .circle(x, y, r)
-      .stroke({ width: 2, color, alpha: 0.6 * alpha });
-    const kr = r * 0.42;
-    g.circle(thumb.x, thumb.y, kr)
-      .fill({ color, alpha: 0.18 * alpha })
-      .stroke({ width: 6, color, alpha: 0.15 * alpha })
-      .circle(thumb.x, thumb.y, kr)
-      .stroke({ width: 2, color, alpha: 0.9 * alpha });
-  }
-
-  private drawButton(b: Button): void {
-    b.root.visible = b.visible;
-    if (!b.visible) return;
-    b.root.position.set(b.x, b.y);
-    const look = `${b.r} ${b.on} ${b.held} ${b.count}`;
-    if (look === b.drawn) return;
-    b.drawn = look;
-    const g = b.gfx.clear();
-    const color = b.id === 'bomb' ? COLORS.text : b.id === 'dash' ? COLORS.dash : BUTTON_COLOR;
-    const dim = (b.id === 'bomb' || b.id === 'dash') && !b.on ? 0.35 : 1;
-    const a = (b.held ? 1 : 0.7) * dim;
-    if (b.id === 'quit') {
-      g.roundRect(-b.r * 1.6, -b.r * 0.6, b.r * 3.2, b.r * 1.2, b.r * 0.6);
-    } else {
-      g.circle(0, 0, b.r);
-    }
-    g.fill(b.held ? { color, alpha: 0.3 } : { color: COLORS.background, alpha: 0.5 }).stroke({
-      width: 2,
-      color,
-      alpha: a,
-    });
-    const s = b.r / 20;
-    const line = { width: 2, color, alpha: a, cap: 'round', join: 'round' } as const;
-    switch (b.id) {
-      case 'pause':
-        g.rect(-6 * s, -7 * s, 4 * s, 14 * s)
-          .rect(2 * s, -7 * s, 4 * s, 14 * s)
-          .fill({ color, alpha: a });
-        break;
-      case 'mute':
-        // Speaker, with sound waves when on and a cross when muted.
-        g.poly(
-          [
-            -9 * s,
-            -4 * s,
-            -4 * s,
-            -4 * s,
-            2 * s,
-            -9 * s,
-            2 * s,
-            9 * s,
-            -4 * s,
-            4 * s,
-            -9 * s,
-            4 * s,
-          ],
-          true,
-        ).fill({ color, alpha: a });
-        if (b.on) {
-          g.arc(2 * s, 0, 5 * s, -0.9, 0.9).stroke(line);
-          g.arc(2 * s, 0, 9 * s, -0.9, 0.9).stroke(line);
-        } else {
-          g.moveTo(5 * s, -4 * s)
-            .lineTo(11 * s, 4 * s)
-            .moveTo(11 * s, -4 * s)
-            .lineTo(5 * s, 4 * s)
-            .stroke(line);
-        }
-        break;
-      case 'music':
-        // A pair of beamed eighth notes, struck through when off.
-        g.circle(-5 * s, 6 * s, 3 * s)
-          .circle(6 * s, 4 * s, 3 * s)
-          .fill({ color, alpha: a });
-        g.moveTo(-2 * s, 6 * s)
-          .lineTo(-2 * s, -7 * s)
-          .lineTo(9 * s, -9 * s)
-          .lineTo(9 * s, 4 * s)
-          .stroke(line);
-        if (!b.on)
-          g.moveTo(-11 * s, 11 * s)
-            .lineTo(11 * s, -11 * s)
-            .stroke({ ...line, width: 2.5 });
-        break;
-      case 'bomb': {
-        // Four-point star, like the bomb icon in the HUD.
-        const o = 13 * s;
-        const i = 4 * s;
-        g.poly([0, -o, i, -i, o, 0, i, i, 0, o, -i, i, -o, 0, -i, -i], true)
-          .fill({ color, alpha: 0.2 * a })
-          .stroke(line);
-        if (b.label) {
-          b.label.text = `${b.count}`;
-          b.label.position.set(b.r * 0.62, b.r * 0.62);
-          b.label.alpha = a;
-        }
-        break;
-      }
-      case 'dash': {
-        // Double chevron, with the rim filling up as the dash recharges.
-        for (const x of [-7 * s, 2 * s]) {
-          g.moveTo(x, -7 * s)
-            .lineTo(x + 7 * s, 0)
-            .lineTo(x, 7 * s);
-        }
-        g.stroke({ ...line, width: 3 });
-        if (!b.on && b.count > 0) {
-          const start = -Math.PI / 2;
-          g.beginPath()
-            .arc(0, 0, b.r, start, start + Math.PI * 2 * b.count)
-            .stroke({ width: 3, color, alpha: 0.9 });
-        }
-        break;
-      }
-      case 'quit':
-        if (b.label) b.label.alpha = a;
-        break;
-    }
   }
 
   /** Call at the end of each frame. */
@@ -483,4 +317,9 @@ export class TouchControls {
     this.tapped = false;
     this.pressed.clear();
   }
+}
+
+function stickLook(stick: Stick | null, hint: Vec | null): StickLook | null {
+  if (stick) return { base: { x: stick.ox, y: stick.oy }, thumb: stick, hint: false };
+  return hint && { base: hint, thumb: hint, hint: true };
 }

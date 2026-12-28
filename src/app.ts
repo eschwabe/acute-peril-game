@@ -26,6 +26,7 @@ import { layoutFor } from './view/layout';
 import { Menu, type Page } from './view/menu';
 import { UpgradePicker } from './view/picker';
 import { Stage } from './view/stage';
+import { TouchView } from './view/touch-view';
 
 /** The whole program: which screen is up, and what the player's input does there. */
 export class App implements Table, RunEvents {
@@ -50,6 +51,7 @@ export class App implements Table, RunEvents {
   };
   private readonly input: Input;
   private readonly touch: TouchControls;
+  private readonly touchView = new TouchView();
   private readonly sfx = new Sfx();
   private readonly menu = new Menu();
   private time = 0;
@@ -84,7 +86,7 @@ export class App implements Table, RunEvents {
       this.stage.flash,
       this.menu.view,
       this.picker.view,
-      this.touch.view,
+      this.touchView.view,
     );
 
     this.showTitle();
@@ -377,6 +379,7 @@ export class App implements Table, RunEvents {
       if (connection.away) arena.crew[1].ship.gfx.alpha = 0.3;
     }
     this.syncTouch();
+    this.touchView.draw(touch, this.time);
     input.endFrame();
     touch.endFrame();
   }
@@ -495,7 +498,6 @@ export class App implements Table, RunEvents {
     const charge = me.ship.dashCharge;
     t.setButton('dash', playing, charge >= 1, charge);
     t.setButton('quit', this.state === 'paused' || (this.state === 'over' && !!this.coop.link));
-    t.draw(this.time);
   }
 
   // ------------------------------------------------------------- upgrades

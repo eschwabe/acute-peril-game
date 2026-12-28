@@ -87,6 +87,11 @@ function testTools(app: App) {
         tools.step(1);
       }
     },
+    /** Like `step`, until `done` or for `frames` ticks. True if it got done. */
+    stepUntil: (done: () => boolean, frames: number) => {
+      for (let i = 0; i < frames && !done(); i++) tools.step(1);
+      return done();
+    },
     render: () => pixi.render(),
     toScreen: (x: number, y: number) => {
       const p = stage.world.toGlobal({ x, y });
