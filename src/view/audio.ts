@@ -35,6 +35,8 @@ export class Sfx {
       this.noise = ctx.createBuffer(1, len, ctx.sampleRate);
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      this.music = new Music(ctx, this.master, this.noise);
+      this.music.setOn(this.musicOn);
     }
     // Safari only lets audio start inside the gesture's own event handler, and
     // can leave the context 'interrupted' after the tab sleeps, so resume on
@@ -45,10 +47,6 @@ export class Sfx {
       src.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
       src.connect(this.ctx.destination);
       src.start();
-    }
-    if (!this.music && this.master && this.noise) {
-      this.music = new Music(this.ctx, this.master, this.noise);
-      this.music.setOn(this.musicOn);
     }
   }
 
@@ -66,10 +64,9 @@ export class Sfx {
     }
   }
 
-  toggleMusic(): boolean {
+  toggleMusic(): void {
     this.musicOn = !this.musicOn;
     this.music?.setOn(this.musicOn);
-    return this.musicOn;
   }
 
   /** 0 = calm (menus), 1 = normal play, 2 = boss fight. */
@@ -77,11 +74,10 @@ export class Sfx {
     this.music?.setIntensity(level);
   }
 
-  toggleMute(): boolean {
+  toggleMute(): void {
     this.muted = !this.muted;
     if (this.master && this.ctx)
       this.master.gain.setTargetAtTime(this.muted ? 0 : 0.5, this.ctx.currentTime, 0.02);
-    return this.muted;
   }
 
   private ready(): AudioContext | null {
@@ -227,6 +223,8 @@ class Music {
   private nextTime = 0;
   private intensity = 0;
   private on = true;
+  /** When music that was turned off has faded out, so its notes can be skipped. */
+  private silentAt = Infinity;
 
   constructor(
     private readonly ctx: AudioContext,
@@ -242,6 +240,7 @@ class Music {
 
   setOn(on: boolean): void {
     this.on = on;
+    this.silentAt = on ? Infinity : this.ctx.currentTime + 2;
     this.fade();
   }
 
@@ -264,7 +263,7 @@ class Music {
     // Don't pile up notes if the tab was asleep.
     if (this.nextTime < this.ctx.currentTime - 0.2) this.nextTime = this.ctx.currentTime + 0.05;
     while (this.nextTime < this.ctx.currentTime + 0.15) {
-      this.playStep(this.step, this.nextTime);
+      if (this.nextTime < this.silentAt) this.playStep(this.step, this.nextTime);
       this.step = (this.step + 1) % 64;
       this.nextTime += STEP;
     }

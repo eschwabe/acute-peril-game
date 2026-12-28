@@ -2,6 +2,7 @@ import { Graphics } from 'pixi.js';
 import { POWERUP } from './config';
 import { FIELD } from './field';
 import { nextId } from './ids';
+import { pick } from './math';
 
 export type PowerKind = 'spread' | 'rapid' | 'shield' | 'bomb';
 
@@ -47,16 +48,9 @@ export function drawPowerUp(kind: PowerKind): Graphics {
     case 'shield':
       g.circle(0, 0, r * 0.5).stroke(line);
       break;
-    case 'bomb': {
-      const pts: number[] = [];
-      for (let i = 0; i < 10; i++) {
-        const a = -Math.PI / 2 + (i / 10) * Math.PI * 2;
-        const rr = i % 2 ? 4 : 10;
-        pts.push(Math.cos(a) * rr, Math.sin(a) * rr);
-      }
-      g.poly(pts, true).stroke(line);
+    case 'bomb':
+      g.star(0, 0, 5, 10, 4).stroke(line);
       break;
-    }
   }
   return g;
 }
@@ -78,7 +72,7 @@ export class PowerUp {
   }
 
   static random(x: number, y: number): PowerUp {
-    return new PowerUp(POWER_KINDS[Math.floor(Math.random() * POWER_KINDS.length)], x, y);
+    return new PowerUp(pick(POWER_KINDS), x, y);
   }
 
   update(dt: number, time: number): boolean {

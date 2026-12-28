@@ -44,4 +44,14 @@
       },
     },
   },
+
+  // Cloudflare builds a preview of each pull request with these settings. Its
+  // rooms are separate from the real game's. It has no stats database, so test
+  // plays aren't counted.
+  "previews": {
+    "durable_objects": {
+      "bindings": [{ "name": "ROOMS", "class_name": "Room" }],
+    },
+    "vars": { "ALLOWED_ORIGINS": "" },
+  },
 }

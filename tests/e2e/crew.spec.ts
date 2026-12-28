@@ -43,10 +43,7 @@ test('a friend dashes through enemies, is hunted, and shares the lives', async (
     // Wait out the blinking at the start of a run, clear of the first wave.
     p.step(1);
     p.steer({ move: { x: 1, y: 0 } });
-    for (let i = 0; i < 170; i++) {
-      p.killAll();
-      p.step(1);
-    }
+    p.survive(170);
     p.steer({ move: { x: 0, y: 0 } });
     const lives = p.info().lives;
 

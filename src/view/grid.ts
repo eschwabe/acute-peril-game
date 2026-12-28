@@ -1,6 +1,7 @@
 import { Graphics } from 'pixi.js';
 import { ARENA, COLORS } from '../game/config';
 import { FIELD } from '../game/field';
+import { clamp } from '../game/math';
 
 const SPACING = 40;
 const STIFFNESS = 28; // pull back toward rest position
@@ -79,8 +80,8 @@ export class WarpGrid {
         const i = r * cols + c;
         vx[i] += ax[i] * h;
         vy[i] += ay[i] * h;
-        dx[i] = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, dx[i] + vx[i] * h));
-        dy[i] = Math.max(-MAX_OFFSET, Math.min(MAX_OFFSET, dy[i] + vy[i] * h));
+        dx[i] = clamp(dx[i] + vx[i] * h, -MAX_OFFSET, MAX_OFFSET);
+        dy[i] = clamp(dy[i] + vy[i] * h, -MAX_OFFSET, MAX_OFFSET);
       }
     }
   }

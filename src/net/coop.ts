@@ -6,7 +6,7 @@
 import type { Beam } from '../game/bosses';
 import type { Effect } from '../game/effects';
 import type { WallPlan } from '../game/field';
-import type { MeterView } from '../game/director';
+import type { Readouts } from '../game/director';
 import type { ShipState } from '../game/entities';
 import type { Pilot } from '../game/pilot';
 import type { Run } from '../game/run';
@@ -24,7 +24,7 @@ export interface PilotState {
 }
 
 /** From the host, with everything in the arena. */
-export interface HostInfo {
+export interface HostInfo extends Readouts {
   /** Goes up by one with each new run. */
   run: number;
   /** The run's ID in the play stats, or null if it isn't counted. */
@@ -33,11 +33,6 @@ export interface HostInfo {
   score: number;
   lives: number;
   multiplier: [value: number, shards: number];
-  level: number;
-  /** Overall wave count, for the score table. */
-  stage: number;
-  label: string;
-  meter: MeterView;
   walls: WallPlan;
   beams: Beam[];
   host: PilotState;
@@ -46,6 +41,9 @@ export interface HostInfo {
   seen: { bombs: number; crashes: number };
   effects: Effect[];
 }
+
+/** What either player can ask of the run they share. */
+export type Request = 'pause' | 'resume' | 'again';
 
 /** From the guest: what happened since its last message. */
 export interface GuestInfo {
@@ -56,7 +54,7 @@ export interface GuestInfo {
   bombs: number;
   /** Times the guest's ship was hit. */
   crashes: number;
-  ask?: 'pause' | 'resume' | 'again';
+  ask?: Request;
   pick?: UpgradeId;
 }
 
@@ -86,6 +84,8 @@ export interface Table {
   begin(hostRun: string | null): void;
   pause(): void;
   resume(): void;
+  /** Do this if the run is in a state for it, or as a guest ask the host to. */
+  request(what: Request): void;
   gameOver(): void;
   openPicker(): void;
   closePicker(): void;

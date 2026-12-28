@@ -2,7 +2,8 @@ import { Graphics } from 'pixi.js';
 import { SHOT } from '../config';
 import { FIELD } from '../field';
 import type { Vec } from '../math';
-import { CoreBoss, outline, polygon, type BossActions, type Part, type PartShape } from './boss';
+import { outline, polygon } from '../shapes';
+import { CoreBoss, type BossActions, type Part, type PartShape } from './boss';
 
 const CORE_COLOR = 0xff2d6f;
 const SHIELD_COLOR = 0xffb02e;
@@ -105,13 +106,9 @@ export class Hexarch extends CoreBoss {
   protected pose(dt: number): void {
     for (const s of this.shields) {
       s.angle += 0.9 * this.rage * this.tempo * dt;
-      s.part.x = this.x + Math.cos(s.angle) * SHIELD_ORBIT;
-      s.part.y = this.y + Math.sin(s.angle) * SHIELD_ORBIT;
-      s.part.gfx.rotation = s.angle;
+      this.orbit(s.part, s.angle, SHIELD_ORBIT);
     }
-    this.core.x = this.x;
-    this.core.y = this.y;
+    this.placeCore();
     this.core.gfx.rotation -= dt * 0.7 * this.rage;
-    this.core.gfx.alpha = this.exposed ? 1 : 0.55;
   }
 }

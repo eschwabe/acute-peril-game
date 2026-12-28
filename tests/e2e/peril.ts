@@ -1,70 +1,9 @@
 import { expect, test as base, type Page } from '@playwright/test';
 import type { Report } from '../../src/net/report';
+import type { Peril } from '../../src/test-tools';
 
-/** What `window.__peril.info()` reports; see the end of Game's constructor. */
-export interface Info {
-  state: 'title' | 'lobby' | 'playing' | 'paused' | 'pick' | 'over';
-  level: number;
-  wave: number;
-  boss: { hp: number; maxHp: number; name: string } | null;
-  clearing: boolean;
-  enemies: number;
-  score: number;
-  multiplier: number;
-  shards: { x: number; y: number }[];
-  pickups: { kind: string; x: number; y: number }[];
-  player: { x: number; y: number };
-  /** Every ship in the run, this browser's first. */
-  crew: {
-    x: number;
-    y: number;
-    shield: boolean;
-    bombs: number;
-    powers: { spread: number; rapid: number };
-    upgrades: string[];
-    wingmen: number;
-  }[];
-  dashCharge: number;
-  lives: number;
-  bombs: number;
-  upgrades: string[];
-  bullets: number;
-  field: { left: number; top: number; right: number; bottom: number };
-  wells: { x: number; y: number; active: boolean }[];
-  /** The connection to a friend, in co-op. */
-  net: { state: string; code: string; lag: number | null } | null;
-  /** For a guest: how many of the host's things it shows, by type. */
-  sights: { enemy?: number; part?: number; shot?: number; shard?: number };
-}
-
-interface Peril {
-  info(): Info;
-  killAll(): void;
-  spawn(kind: string, x: number, y: number): boolean;
-  /** Leave a power-up in the arena. */
-  drop(kind: string, x: number, y: number): void;
-  upgrade(id: string): void;
-  hurtBoss(damage: number): boolean;
-  /** Start a run with a second ship, which `steer` flies. */
-  startWithFriend(): void;
-  steer(s: {
-    move?: { x: number; y: number };
-    aim?: { x: number; y: number };
-    dash?: boolean;
-    fire?: boolean;
-    bomb?: boolean;
-  }): void;
-  upgradeFriend(id: string): void;
-  goTo(level: number, wave?: number): void;
-  /** Stop the clock and run this many ticks by hand. */
-  step(frames: number, dt?: number): void;
-}
-
-declare global {
-  interface Window {
-    __peril: Peril;
-  }
-}
+/** What `window.__peril.info()` reports. */
+export type Info = ReturnType<Peril['info']>;
 
 /** Fails any test in which the page logs an error or throws. */
 export const test = base.extend<{ noErrors: void }>({
@@ -100,6 +39,21 @@ export function reportsOf(page: Page): Report[] {
     if (body) reports.push(JSON.parse(body) as Report);
   });
   return reports;
+}
+
+/** Hit the boss until it's gone, in case it takes more than one go, and see the upgrades open. */
+export async function beatBoss(page: Page): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          window.__peril.hurtBoss(1000);
+          return window.__peril.info().boss;
+        }),
+      { message: 'the boss falls' },
+    )
+    .toBeNull();
+  await until(page, 'the upgrade screen opens', (i) => i.state === 'pick');
 }
 
 /** Open the game and wait for the title screen. */

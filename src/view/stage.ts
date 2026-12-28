@@ -28,12 +28,12 @@ export class Stage {
   private readonly popup: Text;
   private popupTimer = 0;
   private trauma = 0;
-  private flashAlpha = 0;
   private worldX = 0;
   private worldY = 0;
 
   constructor(renderer: Renderer) {
     this.particles = new Particles(renderer);
+    this.flash.alpha = 0;
     // Bloom makes every bright line glow, which gives the neon look. The grid
     // stays outside the bloom so it reads as a dim backdrop.
     const glowLayer = new Container();
@@ -70,7 +70,6 @@ export class Stage {
     this.worldY = arena.top;
     this.world.position.set(this.worldX, this.worldY);
     this.flash.clear().rect(0, 0, w, h).fill(0xffffff);
-    this.flash.alpha = this.flashAlpha;
   }
 
   /** Forget the last run's sparks and shaking. */
@@ -90,12 +89,11 @@ export class Stage {
     this.particles.update(dt);
     this.grid.update(dt);
     this.trauma = Math.max(0, this.trauma - FX.shakeDecay * dt);
-    this.flashAlpha = Math.max(0, this.flashAlpha - dt * 2.5);
+    this.flash.alpha = Math.max(0, this.flash.alpha - dt * 2.5);
     this.updatePopup(dt, ship);
   }
 
   draw(time: number): void {
-    this.flash.alpha = this.flashAlpha;
     this.grid.draw(time);
     // Squaring trauma makes small hits subtle and big hits dramatic.
     const k = this.trauma * this.trauma * FX.maxShake;
@@ -120,7 +118,7 @@ export class Stage {
   }
 
   flashScreen(alpha: number): void {
-    this.flashAlpha = alpha;
+    this.flash.alpha = alpha;
   }
 
   /** An enemy destroyed. */

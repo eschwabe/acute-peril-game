@@ -14,21 +14,21 @@ beforeEach(() => {
 
 describe('high scores', () => {
   it('ranks a new score and keeps the top five', () => {
-    for (const s of [500, 300, 100, 400, 200]) addScore(s, 1, 1);
-    expect(addScore(350, 2, 6)).toBe(2);
+    for (const s of [500, 300, 100, 400, 200]) addScore(s, 1);
+    expect(addScore(350, 2)).toBe(2);
     expect(loadScores().map((e) => e.score)).toEqual([500, 400, 350, 300, 200]);
   });
 
   it('ignores scores that do not place', () => {
-    for (const s of [500, 400, 300, 200, 100]) addScore(s, 1, 1);
-    expect(addScore(50, 1, 1)).toBe(-1);
-    expect(addScore(0, 1, 1)).toBe(-1);
+    for (const s of [500, 400, 300, 200, 100]) addScore(s, 1);
+    expect(addScore(50, 1)).toBe(-1);
+    expect(addScore(0, 1)).toBe(-1);
     expect(loadScores()).toHaveLength(5);
   });
 
   it('keeps scores with a friend apart', () => {
-    addScore(500, 1, 1);
-    expect(addScore(100, 1, 1, 'coop')).toBe(0);
+    addScore(500, 1);
+    expect(addScore(100, 1, 'coop')).toBe(0);
     expect(loadScores().map((e) => e.score)).toEqual([500]);
     expect(loadScores('coop').map((e) => e.score)).toEqual([100]);
   });
@@ -46,7 +46,7 @@ describe('high scores', () => {
     };
     vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
     expect(loadScores()).toEqual([]);
-    expect(addScore(100, 1, 1)).toBe(0);
+    expect(addScore(100, 1)).toBe(0);
   });
 
   it('works out the level of scores saved before levels existed', () => {
@@ -56,8 +56,8 @@ describe('high scores', () => {
   });
 
   it('marks the latest run in the list', () => {
-    addScore(200, 1, 1);
-    addScore(100, 1, 1);
+    addScore(200, 1);
+    addScore(100, 1);
     const lines = formatScores(loadScores(), 1).split('\n');
     expect(lines[0]).not.toContain('>');
     expect(lines[1]).toMatch(/^> .*100.* <$/);

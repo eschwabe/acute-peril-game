@@ -3,6 +3,7 @@ import { ARENA, BULLET, COLORS, DASH, PLAYER, SHOT, UPGRADE } from './config';
 import { FIELD } from './field';
 import { nextId } from './ids';
 import type { Vec } from './math';
+import { shipPoints } from './shapes';
 
 const SHAPE_STROKE = 3;
 
@@ -17,19 +18,7 @@ function shipShape(color: number): GraphicsContext {
 
 function drawShip(color: number): GraphicsContext {
   return new GraphicsContext()
-    .poly(
-      [
-        PLAYER.radius * 1.4,
-        0,
-        -PLAYER.radius,
-        PLAYER.radius * 0.8,
-        -PLAYER.radius * 0.55,
-        0,
-        -PLAYER.radius,
-        -PLAYER.radius * 0.8,
-      ],
-      true,
-    )
+    .poly(shipPoints(PLAYER.radius), true)
     .fill({ color, alpha: 0.15 })
     .stroke({ width: SHAPE_STROKE, color, join: 'round' });
 }
@@ -206,7 +195,7 @@ export class Echo {
   private life = 0.3;
   readonly gfx: Graphics;
 
-  constructor(x: number, y: number, angle: number, color: number = COLORS.player) {
+  constructor(x: number, y: number, angle: number, color: number) {
     this.gfx = new Graphics(shipShape(color));
     this.gfx.position.set(x, y);
     this.gfx.rotation = angle;
@@ -277,7 +266,6 @@ export class Bullet {
 
   /** Returns false once the bullet should be removed. */
   update(dt: number): boolean {
-    this.hitWall = false;
     this.x += this.vx * dt;
     this.y += this.vy * dt;
     this.life -= dt;
@@ -291,6 +279,7 @@ export class Bullet {
     this.gfx.position.set(this.x, this.y);
     return this.life > 0 && inside;
   }
+
   /** Turn back into the arena off whichever wall was crossed. */
   private bounce(): void {
     if (this.x <= FIELD.left) this.vx = Math.abs(this.vx);

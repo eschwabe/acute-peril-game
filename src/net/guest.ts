@@ -1,11 +1,9 @@
-import { bossSpark, touchesDanger } from '../game/combat';
+import { landShots, touchesDanger } from '../game/combat';
 import { DASH } from '../game/config';
-import type { Bullet } from '../game/entities';
 import { FIELD } from '../game/field';
 import { GravityWell } from '../game/hazards';
-import { circlesHit, pathHit } from '../game/math';
+import { pathHit } from '../game/math';
 import type { Pilot, Steering } from '../game/pilot';
-import { partHit } from '../game/bosses';
 import type { UpgradeId } from '../game/upgrades';
 import {
   isNews,
@@ -14,6 +12,7 @@ import {
   type GuestInfo,
   type HostInfo,
   type PilotState,
+  type Request,
   type Table,
 } from './coop';
 import { spritesAt } from './frame';
@@ -28,8 +27,6 @@ import { SPRITE_KINDS } from './sprites';
  */
 export class Guest {
   readonly peer: Peer<HostInfo, GuestInfo>;
-  /** The host's latest word on the run. */
-  news: HostInfo | null = null;
   /** The host's run that this is about; 0 before its first message, which starts one. */
   private run = 0;
   /** What to tell the host. */
@@ -49,7 +46,7 @@ export class Guest {
     return isNews(this.orders);
   }
 
-  ask(what: GuestInfo['ask']): void {
+  ask(what: Request): void {
     this.orders.ask = what;
   }
 
@@ -101,12 +98,11 @@ export class Guest {
       this.spent = { bombs: 0, crashes: 0 };
       table.begin(info.statsRun);
     }
-    this.news = info;
     const { arena, score, director } = table.run;
     score.points = info.score;
     score.lives = info.lives;
     [score.multiplier.value, score.multiplier.shards] = info.multiplier;
-    director.level = info.level;
+    director.follow(info);
     FIELD.follow(info.walls);
     const [me, friend] = arena.crew;
     this.syncPilot(friend, info.host);
@@ -137,13 +133,16 @@ export class Guest {
     const { mirror } = this;
     const { arena, flight } = this.table.run;
     const { me } = arena;
-    this.landShots();
+    landShots(arena, mirror, this.table, {
+      enemy: (e) => this.hitCopy(e, 1),
+      part: (p) => this.orders.hits.push([p.id, 1]),
+    });
     if (me.ship.dashed) this.dashThrough(me);
     if (me.ship.safe) return;
     const dangers = {
       enemies: mirror.enemies.filter((e) => e.active),
       shots: mirror.shots,
-      parts: mirror.parts.map((p) => ({ x: p.x, y: p.y, r: p.shape.contact })),
+      parts: mirror.parts,
       beams: mirror.beams,
       wells: arena.wells,
     };
@@ -151,31 +150,6 @@ export class Guest {
     flight.breakShip(me);
     this.spent.crashes += 1;
     this.orders.crashes += 1;
-  }
-
-  private landShots(): void {
-    const { mirror } = this;
-    const { arena } = this.table.run;
-    const spent = new Set<Bullet>();
-    for (const b of arena.bullets) {
-      const part = partHit(mirror.parts, b, b.radius);
-      if (part) {
-        spent.add(b);
-        this.table.play(bossSpark(b));
-        if (!b.ghost && !part.shape.stops) this.orders.hits.push([part.id, 1]);
-        continue;
-      }
-      for (const e of mirror.enemies) {
-        if (!e.active || b.struck.has(e) || !circlesHit(b, b.radius, e, e.radius)) continue;
-        b.struck.add(e);
-        if (!b.ghost) this.hitCopy(e, 1);
-        if (b.pierce-- <= 0) {
-          spent.add(b);
-          break;
-        }
-      }
-    }
-    arena.dropSpent(spent);
   }
 
   private dashThrough({ ship, dashHits }: Pilot): void {

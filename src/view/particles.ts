@@ -1,5 +1,6 @@
 import { Graphics, Particle, ParticleContainer, type Renderer, type Texture } from 'pixi.js';
-import { rand } from '../game/math';
+import type { BurstOptions } from '../game/effects';
+import { clamp, rand } from '../game/math';
 
 interface Spark {
   p: Particle;
@@ -30,18 +31,8 @@ export class Particles {
     g.destroy();
   }
 
-  get count(): number {
-    return this.sparks.length;
-  }
-
   /** Spray sparks outward from a point. */
-  burst(
-    x: number,
-    y: number,
-    color: number,
-    count: number,
-    opts: { speed?: number; life?: number; length?: number; angle?: number; spread?: number } = {},
-  ): void {
+  burst(x: number, y: number, color: number, count: number, opts: BurstOptions = {}): void {
     const speed = opts.speed ?? 420;
     const life = opts.life ?? 0.7;
     const length = opts.length ?? 1;
@@ -88,7 +79,7 @@ export class Particles {
       const t = s.life / s.maxLife;
       const speed = Math.hypot(s.vx, s.vy);
       s.p.rotation = Math.atan2(s.vy, s.vx);
-      s.p.scaleX = s.length * Math.max(0.3, Math.min(2.2, speed / 260));
+      s.p.scaleX = s.length * clamp(speed / 260, 0.3, 2.2);
       s.p.scaleY = 0.5 + 0.5 * t;
       s.p.alpha = Math.min(1, t * 1.5);
     }

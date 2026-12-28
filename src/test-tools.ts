@@ -6,11 +6,23 @@ import type { Steering } from './game/pilot';
 import { PowerUp, type PowerKind } from './game/powerups';
 import type { UpgradeId } from './game/upgrades';
 
+export type Peril = ReturnType<typeof testTools>;
+
+declare global {
+  interface Window {
+    __peril: Peril;
+  }
+}
+
 /**
  * Put helpers on `window.__peril`, for the end-to-end tests and for trying
  * levels quickly. The release build doesn't include this file.
  */
 export function installTestTools(app: App): void {
+  window.__peril = testTools(app);
+}
+
+function testTools(app: App) {
   const { run, coop, picker, stage, hud, pixi } = app;
   const { arena, score, director, combat } = run;
 
@@ -68,6 +80,13 @@ export function installTestTools(app: App): void {
       pixi.ticker.stop();
       for (let i = 0; i < frames; i++) app.tick(dt);
     },
+    /** Like `step`, but with every enemy destroyed before each tick. */
+    survive: (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        tools.killAll();
+        tools.step(1);
+      }
+    },
     render: () => pixi.render(),
     toScreen: (x: number, y: number) => {
       const p = stage.world.toGlobal({ x, y });
@@ -85,7 +104,6 @@ export function installTestTools(app: App): void {
           name: boss.name,
           exposed: boss.exposed,
           beams: boss.beams,
-          hazards: boss.hazards(),
         },
         field: { left: FIELD.left, top: FIELD.top, right: FIELD.right, bottom: FIELD.bottom },
         shots: arena.shots.map((s) => ({ x: s.x, y: s.y, vx: s.vx, vy: s.vy })),
@@ -124,5 +142,5 @@ export function installTestTools(app: App): void {
       };
     },
   };
-  Object.assign(window, { __peril: tools });
+  return tools;
 }

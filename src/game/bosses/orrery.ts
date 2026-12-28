@@ -179,16 +179,12 @@ export class Orrery extends CoreBoss {
 
   protected pose(dt: number): void {
     this.armorAngle += 0.7 * this.tempo * dt;
-    this.armor.x = this.x;
-    this.armor.y = this.y;
-    this.armor.gfx.rotation = this.armorAngle;
+    this.orbit(this.armor, this.armorAngle, 0);
     this.moons.forEach((m, i) => {
       const { r, speed } = ORBITS[i];
       m.angle += speed * this.tempo * dt;
       m.orbit = r + Math.sin(this.time * 0.9 + i * 2.1) * 38;
-      m.part.x = this.x + Math.cos(m.angle) * m.orbit;
-      m.part.y = this.y + Math.sin(m.angle) * m.orbit;
-      m.part.gfx.rotation = m.angle;
+      this.orbit(m.part, m.angle, m.orbit);
     });
     this.core.x = this.x;
     this.core.y = this.y;

@@ -1,3 +1,4 @@
+import { FONT } from '../view/style';
 import { CODE_LENGTH, parseCode } from './protocol';
 
 const CSS = `
@@ -5,7 +6,7 @@ const CSS = `
   position: fixed; inset: 0; margin: auto; width: min(320px, calc(100vw - 32px));
   height: fit-content; box-sizing: border-box; padding: 24px; text-align: center;
   color: #fff; background: #05050af2; border: 2px solid #6080ff; border-radius: 12px;
-  font: 16px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 16px/1.5 ${FONT};
   touch-action: manipulation;
 }
 .lobby[hidden] { display: none; }
@@ -31,7 +32,7 @@ const CSS = `
 button.invite {
   position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); translate: -50%;
   height: 44px; padding: 0 20px; border-radius: 22px; cursor: pointer; touch-action: manipulation;
-  font: 16px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font: 16px ${FONT};
   color: #fff; background: #10122acc; border: 2px solid #6080ff;
 }
 button.invite[hidden] { display: none; }

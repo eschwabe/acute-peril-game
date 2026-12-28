@@ -1,5 +1,5 @@
-import type { Arena } from './arena';
-import { beamHits, partHit, type Beam, type BossHit } from './bosses';
+import { prune, type Arena } from './arena';
+import { beamHits, partHit, type Beam, type BossHit, type BossPart } from './bosses';
 import { BOMB, COLORS, DASH, PLAYER, POWERUP, SHARD } from './config';
 import type { Cues, Effect } from './effects';
 import type { Enemy } from './enemies';
@@ -16,7 +16,7 @@ import type { Score } from './score';
 export interface Dangers {
   enemies: readonly (Vec & { radius: number })[];
   shots: readonly (Vec & { radius: number })[];
-  parts: readonly (Vec & { r: number })[];
+  parts: readonly BossPart[];
   beams: readonly Beam[];
   wells: readonly GravityWell[];
 }
@@ -27,21 +27,54 @@ export function touchesDanger(p: Player, d: Dangers): boolean {
   return (
     d.enemies.some((e) => circlesHit(p, r, e, e.radius * 0.85)) ||
     d.shots.some((s) => circlesHit(p, r, s, s.radius * 0.8)) ||
-    d.parts.some((part) => circlesHit(p, r, part, part.r)) ||
+    d.parts.some((part) => circlesHit(p, r, part, part.shape.contact)) ||
     d.beams.some((b) => b.live && beamHits(b, p, r)) ||
     d.wells.some((w) => w.swallows(p, r * 0.5))
   );
 }
 
-/** The little flash where a shot hits a boss. */
-export const bossSpark = ({ x, y }: Vec): Effect => [
-  'burst',
-  x,
-  y,
-  0xffffff,
-  3,
-  { speed: 200, life: 0.2 },
-];
+/** What the players' shots can hit. Read again for each shot, as a kill can change both lists. */
+export interface Targets<E, P> {
+  readonly enemies: readonly E[];
+  readonly parts: readonly P[];
+}
+
+/**
+ * See what this frame's shots run into, and take the spent ones away. Hits by a
+ * friend's shots only show, because the friend's browser decides on those.
+ */
+export function landShots<
+  E extends Vec & { radius: number; hp: number; active: boolean },
+  P extends BossPart,
+>(
+  arena: Arena,
+  targets: Targets<E, P>,
+  cues: Pick<Cues, 'play'>,
+  hit: { enemy(e: E): void; part(p: P): void },
+): void {
+  const spent = new Set<Bullet>();
+  for (const b of arena.bullets) {
+    const part = partHit(targets.parts, b, b.radius);
+    if (part) {
+      spent.add(b);
+      cues.play(['burst', b.x, b.y, 0xffffff, 3, { speed: 200, life: 0.2 }]);
+      if (!b.ghost && !part.shape.stops) hit.part(part);
+      continue;
+    }
+    for (const e of targets.enemies) {
+      if (!e.active || e.hp <= 0 || b.struck.has(e)) continue;
+      if (!circlesHit(b, b.radius, e, e.radius)) continue;
+      b.struck.add(e);
+      if (!b.ghost) hit.enemy(e);
+      // A piercing shot carries on, even to another enemy this same frame.
+      if (b.pierce-- <= 0) {
+        spent.add(b);
+        break;
+      }
+    }
+  }
+  arena.dropSpent(spent);
+}
 
 /** What hits what, and what that costs or earns. A guest leaves this to the host. */
 export class Combat {
@@ -56,8 +89,22 @@ export class Combat {
   handleCollisions(): void {
     const { arena } = this;
     const dead = new Set<Enemy>();
-    const spent = new Set<Bullet>();
-    this.landShots(dead, spent);
+    const targets = {
+      get enemies() {
+        return arena.enemies;
+      },
+      get parts() {
+        return arena.boss?.standing ?? [];
+      },
+    };
+    landShots(arena, targets, this.cues, {
+      enemy: (e) => {
+        if (!e.damage()) return;
+        dead.add(e);
+        this.killEnemy(e);
+      },
+      part: (p) => this.strikeBoss(p.id, 1),
+    });
 
     for (const pilot of arena.crew) {
       const p = pilot.ship;
@@ -75,7 +122,7 @@ export class Combat {
     const dangers: Dangers = {
       enemies: arena.enemies.filter((e) => e.active && !dead.has(e)),
       shots: arena.shots,
-      parts: arena.boss?.hazards() ?? [],
+      parts: arena.boss?.standing ?? [],
       beams: arena.boss?.beams ?? [],
       wells: arena.wells,
     };
@@ -85,7 +132,6 @@ export class Combat {
       if (touchesDanger(pilot.ship, dangers) && !this.playerHit(pilot, dead)) return;
     }
     arena.bury(dead);
-    arena.dropSpent(spent);
   }
 
   /** Hits that a friend's browser reported, by the id of an enemy or a boss part. */
@@ -95,7 +141,7 @@ export class Combat {
     for (const [id, damage] of hits) {
       const e = arena.enemies.find((o) => o.id === id);
       if (!e) {
-        if (arena.boss) this.onBossHit(arena.boss.strike(id, damage));
+        this.strikeBoss(id, damage);
       } else if (e.active && !dead.has(e) && e.damage(damage)) {
         dead.add(e);
         this.killEnemy(e);
@@ -122,6 +168,11 @@ export class Combat {
     this.arena.clearShots();
     const { boss } = this.arena;
     if (boss) for (const hit of boss.bomb(BOMB.bossDamage)) this.onBossHit(hit);
+  }
+
+  private strikeBoss(part: number, damage: number): void {
+    const { boss } = this.arena;
+    if (boss) this.onBossHit(boss.strike(part, damage));
   }
 
   onBossHit({ destroyed: d }: BossHit): void {
@@ -182,32 +233,6 @@ export class Combat {
     }
   }
 
-  private landShots(dead: Set<Enemy>, spent: Set<Bullet>): void {
-    const { arena } = this;
-    for (const b of arena.bullets) {
-      if (arena.boss && partHit(arena.boss.standing, b, b.radius)) {
-        spent.add(b);
-        this.cues.play(bossSpark(b));
-        if (!b.ghost) this.onBossHit(arena.boss.hitTest(b, b.radius));
-        continue;
-      }
-      for (const e of arena.enemies) {
-        if (!e.active || dead.has(e) || b.struck.has(e)) continue;
-        if (!circlesHit(b, b.radius, e, e.radius)) continue;
-        b.struck.add(e);
-        if (!b.ghost && e.damage()) {
-          dead.add(e);
-          this.killEnemy(e);
-        }
-        // A piercing shot carries on, even to another enemy this same frame.
-        if (b.pierce-- <= 0) {
-          spent.add(b);
-          break;
-        }
-      }
-    }
-  }
-
   /** Destroy every enemy along this frame's stretch of a dash. */
   private dashThrough({ ship: p, dashHits }: Pilot, dead: Set<Enemy>): void {
     const { boss } = this.arena;
@@ -257,9 +282,9 @@ export class Combat {
   private collectShards(): void {
     const { arena, cues } = this;
     const { multiplier } = this.score;
-    arena.shards = arena.shards.filter((s) => {
-      if (!arena.ships.some((p) => pathHit(p.from, p, p.radius, s, s.radius))) return true;
-      s.gfx.destroy();
+    const { ships } = arena;
+    arena.shards = prune(arena.shards, (s) => {
+      if (!ships.some((p) => pathHit(p.from, p, p.radius, s, s.radius))) return true;
       if (multiplier.add()) cues.show(['multiplier', multiplier.value, true]);
       else cues.show(['sound', 'shard', multiplier.progress]);
       return false;
@@ -288,11 +313,7 @@ export class Combat {
       arena.tally(e);
       this.cues.show(['burst', e.x, e.y, e.color, 20, { speed: 380, life: 0.6 }]);
     }
-    arena.shots = arena.shots.filter((s) => {
-      if (dist2(s, p) >= PLAYER.clearRadius ** 2) return true;
-      s.gfx.destroy();
-      return false;
-    });
+    arena.shots = prune(arena.shots, (s) => dist2(s, p) >= PLAYER.clearRadius ** 2);
     return true;
   }
 }

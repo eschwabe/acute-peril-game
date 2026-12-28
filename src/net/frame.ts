@@ -3,8 +3,8 @@
 
 import { ARENA } from '../game/config';
 import type { ShipState } from '../game/entities';
-import { clamp } from '../game/math';
-import { mix, mixAngle, wrapAngle, type Moment } from './playback';
+import { clamp, wrapAngle } from '../game/math';
+import { mix, mixAngle, type Moment } from './playback';
 
 /** Something the host moves and the guest only draws. */
 export interface Sprite {

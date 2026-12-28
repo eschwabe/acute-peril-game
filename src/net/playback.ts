@@ -1,3 +1,5 @@
+import { wrapAngle } from '../game/math';
+
 /** How far behind the newest possible update things are drawn, in milliseconds. */
 const DELAY = 100;
 /** Updates kept, and used to work out the clock difference. */
@@ -58,11 +60,6 @@ export class Playback<T extends { time: number }> {
     const to = this.updates[next].u;
     return { from, to, mix: (time - from.time) / (to.time - from.time), late: 0 };
   }
-}
-
-/** The same angle, from -PI to PI. */
-export function wrapAngle(angle: number): number {
-  return Math.atan2(Math.sin(angle), Math.cos(angle));
 }
 
 export const mix = (a: number, b: number, k: number): number => a + (b - a) * k;

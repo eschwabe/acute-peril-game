@@ -16,7 +16,7 @@ export interface Steering {
 
 /**
  * One player's ship and everything that is theirs alone. The score, its
- * multiplier and the lives belong to the whole crew, so Game keeps those.
+ * multiplier and the lives belong to the whole crew, so `Score` keeps those.
  */
 export class Pilot {
   readonly ship: Player;
@@ -38,7 +38,7 @@ export class Pilot {
 
   /** `remote` is for a ship flown in the friend's browser, which also says what it hits. */
   constructor(
-    readonly color: number = COLORS.player,
+    color: number = COLORS.player,
     readonly remote = false,
   ) {
     this.ship = new Player(color);

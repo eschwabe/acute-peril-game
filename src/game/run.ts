@@ -31,8 +31,15 @@ export class Run {
     this.flight = new Flight(this.arena, events, () => {
       if (!events.guestBomb()) this.combat.bombBlast();
     });
-    this.director = new Director(this.arena, this.score, events, () => events.levelDone());
-    this.combat = new Combat(this.arena, this.score, this.flight, events, () => events.gameOver());
+    this.director = new Director(this.arena, this.score, events, () => {
+      events.show(['mood', 0]);
+      events.levelDone();
+    });
+    this.combat = new Combat(this.arena, this.score, this.flight, events, () => {
+      events.show(['sound', 'gameOver']);
+      events.show(['mood', 0]);
+      events.gameOver();
+    });
   }
 
   /** Get the arena and crew ready. `flipped` swaps the ships' places. */

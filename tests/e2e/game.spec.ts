@@ -1,4 +1,4 @@
-import { expect, info, openGame, startRun, test, until } from './peril';
+import { beatBoss, expect, info, openGame, startRun, test, until } from './peril';
 
 test('a click starts a run at level 1', async ({ page }) => {
   await startRun(page);
@@ -55,18 +55,7 @@ test('pause, resume and quit to the title', async ({ page }) => {
 test('beating the boss offers an upgrade, then starts the next level', async ({ page }) => {
   await startRun(page, '?level=1&wave=5');
   await until(page, 'the boss arrives', (i) => i.boss !== null);
-  // Hit it until it's gone, in case it takes more than one go.
-  await expect
-    .poll(
-      () =>
-        page.evaluate(() => {
-          window.__peril.hurtBoss(1000);
-          return window.__peril.info().boss;
-        }),
-      { message: 'the boss falls' },
-    )
-    .toBeNull();
-  await until(page, 'the upgrade screen opens', (i) => i.state === 'pick');
+  await beatBoss(page);
   // The cards can't be picked for the first moment, so keep pressing.
   await expect
     .poll(
@@ -91,17 +80,7 @@ for (const [level, name] of [
     await startRun(page);
     await page.evaluate((n) => window.__peril.goTo(n), level);
     await until(page, 'the boss arrives', (i) => i.boss?.name === name);
-    await expect
-      .poll(
-        () =>
-          page.evaluate(() => {
-            window.__peril.hurtBoss(1000);
-            return window.__peril.info().boss;
-          }),
-        { message: 'the boss falls' },
-      )
-      .toBeNull();
-    await until(page, 'the upgrade screen opens', (i) => i.state === 'pick');
+    await beatBoss(page);
   });
 }
 
