@@ -18,6 +18,8 @@ run: bouncing shots, a wingman, a faster ship and more.
 From the second level on, watch for gravity wells that bend your shots and walls
 that close in.
 
+Play it at [acute-peril.ericschwabe.com](https://acute-peril.ericschwabe.com).
+
 Built with [PixiJS](https://pixijs.com), TypeScript, and Vite. Every shape is
 drawn in code, so there are no image assets.
 
@@ -116,8 +118,9 @@ npm run dev:online
 It prints an address to open on each device. On a
 Mac, allow incoming connections if the firewall asks.
 
-To publish the game and the rooms to your Cloudflare account, run
-`npm run deploy`.
+To publish the game and the rooms to your Cloudflare account, first change
+`routes` in `wrangler.jsonc` to a domain on that account, or remove it to use
+only the `workers.dev` address. Then run `npm run deploy`.
 
 To deploy on every push instead, connect the repository to a Worker named
 `acute-peril` in the Cloudflare dashboard, with the build command
