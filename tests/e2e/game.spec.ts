@@ -77,10 +77,26 @@ for (const [level, name] of [
   [5, 'APEX'],
 ] as const) {
   test(`level ${level} ends with the ${name}, which can be beaten`, async ({ page }) => {
-    await startRun(page);
-    await page.evaluate((n) => window.__peril.goTo(n), level);
-    await until(page, 'the boss arrives', (i) => i.boss?.name === name);
-    await beatBoss(page);
+    await openGame(page);
+    // Step the game by hand, which is much faster than watching it. Each part
+    // of the fight is still drawn once, in case that's what goes wrong.
+    const r = await page.evaluate((n) => {
+      const p = window.__peril;
+      p.goTo(n);
+      p.stepUntil(() => p.info().boss !== null, 600);
+      const boss = p.info().boss?.name;
+      p.render();
+      // Parts of it can't be hurt at first, so keep hitting it.
+      const beaten = p.stepUntil(() => {
+        p.hurtBoss(1000);
+        return !p.info().boss;
+      }, 1200);
+      p.render();
+      p.stepUntil(() => p.info().state === 'pick', 600);
+      p.render();
+      return { boss, beaten, state: p.info().state };
+    }, level);
+    expect(r).toEqual({ boss: name, beaten: true, state: 'pick' });
   });
 }
 

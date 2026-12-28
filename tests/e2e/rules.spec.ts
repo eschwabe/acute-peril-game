@@ -83,10 +83,7 @@ for (const level of [1, 2]) {
     const r = await page.evaluate((n) => {
       const p = window.__peril;
       p.goTo(n);
-      const until = (done: () => boolean) => {
-        for (let i = 0; i < 1200 && !done(); i++) p.step(1);
-      };
-      until(() => p.info().boss !== null);
+      p.stepUntil(() => p.info().boss !== null, 1200);
       // It can't be hurt until it has flown in, so keep trying.
       let before = p.info();
       let beaten = before;
@@ -96,7 +93,7 @@ for (const level of [1, 2]) {
         p.hurtBoss(1000);
         beaten = p.info();
       }
-      until(() => p.info().state === 'pick');
+      p.stepUntil(() => p.info().state === 'pick', 1200);
       return { before, beaten, end: p.info() };
     }, level);
     expect(r.beaten.boss).toBeNull();

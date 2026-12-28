@@ -37,7 +37,7 @@ npm run test:e2e -- --project=chromium         # or webkit, iphone
   - `hazards.ts`, `field.ts`: gravity wells and closing walls.
   - `upgrades.ts`, `shards.ts`, `powerups.ts`, `scores.ts`: progression, and the saved high score.
   - `shapes.ts`, `math.ts`: shared drawing and geometry helpers.
-- `src/view/`: the HUD, menus, upgrade picker, effects and sound. `layout.ts` works out where everything goes on a screen.
+- `src/view/`: the HUD, menus, upgrade picker, touch buttons, effects and sound. `layout.ts` works out where everything goes on a screen.
 - `src/input/`: keyboard, mouse and touch input, and phone page setup.
 - `src/net/`: co-op. `session.ts` handles the lobby and connection, `host.ts` and `guest.ts` each side of the game, and `coop.ts` lists what they send each other. `sprites.ts` is how the host lists what is in the arena, and `mirror.ts` the guest's copy of it.
   - `stats.ts` reports visits and runs for the play stats; `report.ts` is what it sends. Only builds with a stats service report anything (`VITE_STATS` or `VITE_ROOM_SERVER`).
