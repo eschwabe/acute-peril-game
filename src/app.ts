@@ -121,8 +121,16 @@ export class App implements Table, RunEvents {
     this.updateHud();
   }
 
-  /** Clear the arena and show it, for a new run. */
-  begin(): void {
+  get statsRun(): string | null {
+    return this.stats.runId;
+  }
+
+  /** Clear the arena and show it, for a new run. A guest's has the host's stats ID. */
+  begin(hostRun: string | null = null): void {
+    const { guest, host } = this.coop;
+    const back = !!guest && this.stats.isIn(hostRun);
+    // While the score is still there to report.
+    if (!back) this.stats.endRun('quit');
     // The guest's list of ships is the other way round.
     this.run.reset(!!this.coop.guest);
     this.coop.mirror.clear();
@@ -136,8 +144,10 @@ export class App implements Table, RunEvents {
     this.state = 'playing';
     this.updateHud();
     // A run that starts further on, for testing, would skew the stats.
-    if (!startsAhead()) {
-      this.stats.startRun(this.coop.guest ? 'guest' : this.coop.host ? 'host' : 'solo');
+    if (guest) {
+      if (hostRun && !back) this.stats.startRun('guest', hostRun);
+    } else if (!startsAhead()) {
+      this.stats.startRun(host ? 'host' : 'solo');
     }
   }
 

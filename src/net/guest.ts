@@ -99,7 +99,7 @@ export class Guest {
       this.run = info.run;
       this.orders = noNews(info.run);
       this.spent = { bombs: 0, crashes: 0 };
-      table.begin();
+      table.begin(info.statsRun);
     }
     this.news = info;
     const { arena, score, director } = table.run;

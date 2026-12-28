@@ -145,7 +145,7 @@ to the other. Each step is its own pull request.
    reaching the free hosting limit.
 5. **Direct connections** between the browsers, if lag or usage calls for it.
 
-## Play stats (in review)
+## Play stats (done)
 
 - The game reports visits, runs, scores and play time to the co-op Worker, which
   keeps them in a free Cloudflare D1 database. A private page shows them.

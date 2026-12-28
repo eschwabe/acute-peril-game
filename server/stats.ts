@@ -89,16 +89,34 @@ export async function saveReport(db: D1Database, r: Report, now: number): Promis
 /** Take a report from the game. It is told that all is well even if it isn't. */
 export async function receiveReport(request: Request, env: StatsEnv): Promise<Response> {
   const done = new Response(null, { status: 204 });
-  if (!env.DB || Number(request.headers.get('Content-Length')) > MAX_REPORT) return done;
-  const report = parseReport(await request.text());
-  if (!report) return done;
+  if (!env.DB) return done;
   try {
-    await saveReport(env.DB, report, Date.now());
+    const report = parseReport(await readText(request, MAX_REPORT));
+    if (report) await saveReport(env.DB, report, Date.now());
   } catch (error) {
-    // Most likely the free daily limit.
+    // Most likely the free daily limit, or a player who left mid-report.
     console.error('Stats not saved:', error);
   }
   return done;
+}
+
+/** Read a request's text, or nothing if it is longer than `max` bytes. */
+async function readText(request: Request, max: number): Promise<string> {
+  const reader = request.body?.getReader();
+  if (!reader) return '';
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return '';
+    }
+    text += decoder.decode(value, { stream: true });
+  }
 }
 
 /** How many runs and visits the stats page lists. */

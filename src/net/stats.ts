@@ -15,6 +15,8 @@ const NEW_VISIT = 30 * 60_000;
 
 interface CurrentRun {
   id: string;
+  /** The host's ID for the run, if we are the guest. */
+  hostRun: string | null;
   mode: Mode;
   startedAt: number;
   played: number;
@@ -37,7 +39,8 @@ export class Stats {
     private readonly server = SERVER,
   ) {
     if (!server) return;
-    this.report();
+    // In a tab opened in the background, the visit starts when it is first seen.
+    if (!document.hidden) this.report();
     setInterval(() => {
       if (!document.hidden) this.report();
     }, CHECK_IN);
@@ -48,11 +51,18 @@ export class Stats {
     return this.server !== '';
   }
 
-  /** A run started. A guest who reconnects is still in the same one. */
-  startRun(mode: Mode): void {
-    if (this.run && mode === 'guest') return;
-    this.endRun('quit');
-    this.run = { id: newId(), mode, startedAt: Date.now(), played: 0 };
+  /** The current run's ID, or null if there is none or it doesn't count. */
+  get runId(): string | null {
+    return this.run?.id ?? null;
+  }
+
+  /** Whether a guest is still in this run of the host's, as after reconnecting. */
+  isIn(hostRun: string | null): boolean {
+    return !!this.run && this.run.hostRun === hostRun;
+  }
+
+  startRun(mode: Mode, hostRun: string | null = null): void {
+    this.run = { id: newId(), hostRun, mode, startedAt: Date.now(), played: 0 };
     this.report();
   }
 

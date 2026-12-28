@@ -149,4 +149,18 @@ describe('trouble with the database', () => {
     expect(log).toHaveBeenCalledOnce();
     log.mockRestore();
   });
+
+  it('stops reading a report that is too long', async () => {
+    let chunks = 0;
+    const body = new ReadableStream<Uint8Array>({
+      pull: (c) => {
+        chunks += 1;
+        c.enqueue(new Uint8Array(600));
+      },
+    });
+    const init = { method: 'POST', body, duplex: 'half' };
+    const db = {} as D1Database;
+    expect((await receiveReport(new Request('http://game', init), { DB: db })).status).toBe(204);
+    expect(chunks).toBeLessThan(5);
+  });
 });

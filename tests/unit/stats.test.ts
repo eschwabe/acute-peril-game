@@ -57,11 +57,23 @@ describe('counting visits and runs', () => {
     });
   });
 
-  it('keeps a guest who reconnects in the same run', () => {
+  it("knows which of the host's runs a guest is in", () => {
     const stats = start();
-    stats.startRun('guest');
-    stats.startRun('guest');
-    expect(sent.filter((r) => r.run)).toHaveLength(1);
+    expect(stats.isIn(null)).toBe(false);
+    stats.startRun('guest', 'first');
+    expect(stats.isIn('first')).toBe(true);
+    expect(stats.isIn('second')).toBe(false);
+    stats.endRun('over');
+    expect(stats.isIn('first')).toBe(false);
+  });
+
+  it('counts one visit for a tab opened in the background, once it is seen', () => {
+    page.hidden = true;
+    start();
+    vi.advanceTimersByTime(6 * MINUTE);
+    expect(sent).toEqual([]);
+    hide(false);
+    expect(sent).toMatchObject([{ age: 0 }]);
   });
 
   it('checks in while the page is showing, and when it is hidden', () => {

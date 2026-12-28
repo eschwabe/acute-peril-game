@@ -1,4 +1,5 @@
 import { expect, test as base, type Page } from '@playwright/test';
+import type { Report } from '../../src/net/report';
 
 /** What `window.__peril.info()` reports; see the end of Game's constructor. */
 export interface Info {
@@ -89,6 +90,16 @@ export const info = (page: Page): Promise<Info> => page.evaluate(() => window.__
 /** Wait until the game's info matches. */
 export async function until(page: Page, what: string, check: (i: Info) => boolean): Promise<void> {
   await expect.poll(async () => check(await info(page)), { message: what }).toBe(true);
+}
+
+/** The stats reports a page sends from now on, oldest first. */
+export function reportsOf(page: Page): Report[] {
+  const reports: Report[] = [];
+  page.on('request', (r) => {
+    const body = r.url().endsWith('/api/stats') && r.postData();
+    if (body) reports.push(JSON.parse(body) as Report);
+  });
+  return reports;
 }
 
 /** Open the game and wait for the title screen. */
