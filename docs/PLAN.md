@@ -150,7 +150,8 @@ to the other. Each step is its own pull request.
 - The game reports visits, runs, scores and play time to the co-op Worker, which
   keeps them in a free Cloudflare D1 database. A private page shows them.
 - Players are told apart by a random ID in the browser. Each visit
-  also has its IP address, and the place and network Cloudflare finds for it.
+  also has its IP address, deleted after 90 days, and the place and network
+  Cloudflare finds for it.
 - Each report repeats the whole state of the visit and run, so a lost one does
   little harm. The game never waits for an answer.
 - The README has the steps for using another Cloudflare account.

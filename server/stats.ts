@@ -33,7 +33,7 @@ const SCHEMA = [
     level INTEGER NOT NULL
   ) WITHOUT ROWID`,
   // Where each visit came from. A table of its own, as the others already
-  // exist, and so that the addresses are easy to delete.
+  // exist.
   `CREATE TABLE IF NOT EXISTS places (
     session TEXT PRIMARY KEY,
     ip TEXT,
@@ -130,6 +130,22 @@ export async function saveReport(
     );
   }
   await withTables(db, () => db.batch(writes));
+}
+
+/** Days that an IP address is kept. The game's privacy note and the README name it too. */
+const KEEP_IP = 90;
+
+/** Delete the IP addresses of old visits. Their places stay. */
+export async function forgetAddresses(db: D1Database, now: number): Promise<void> {
+  await withTables(db, () =>
+    db
+      .prepare(
+        `UPDATE places SET ip = NULL WHERE ip IS NOT NULL
+         AND session IN (SELECT id FROM sessions WHERE started < ?1)`,
+      )
+      .bind(now - KEEP_IP * 86_400_000)
+      .run(),
+  );
 }
 
 /** Take a report from the game. It is told that all is well even if it isn't. */

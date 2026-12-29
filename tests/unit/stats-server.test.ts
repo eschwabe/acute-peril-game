@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getPlatformProxy } from 'wrangler';
 import { newId, parseReport, type Report, type RunReport } from '../../src/net/report';
 import {
+  forgetAddresses,
   placeOf,
   readStats,
   receiveReport,
@@ -144,6 +145,19 @@ describe('the stats database', () => {
     ]);
     expect(new Set(recentVisits.map((v) => v.ip))).toEqual(new Set(['192.0.2.1', '2001:db8::1']));
     expect(recentVisits.find((v) => v.city)).toMatchObject({ network: 'Example ISP' });
+  });
+
+  it('forgets addresses after 90 days, but not places', async () => {
+    const place = { ...NOWHERE, ip: '192.0.2.1', country: 'FR' };
+    await forgetAddresses(db, NOW);
+    await saveReport(db, report(), place, NOW - 91 * 86_400_000);
+    await saveReport(db, report(), place, NOW - 89 * 86_400_000);
+    await forgetAddresses(db, NOW);
+    const { recentVisits } = await readStats(db, 0, 0, false);
+    expect(recentVisits).toMatchObject([
+      { ip: '192.0.2.1', country: 'FR' },
+      { ip: null, country: 'FR' },
+    ]);
   });
 
   it('adds places to a database from before they were kept', async () => {

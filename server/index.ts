@@ -11,7 +11,7 @@ import {
   type Role,
   type RoomMessage,
 } from '../src/net/protocol';
-import { receiveReport, sendStats, type StatsEnv } from './stats';
+import { forgetAddresses, receiveReport, sendStats, type StatsEnv } from './stats';
 import statsPage from './stats.html';
 
 interface Env extends StatsEnv {
@@ -38,6 +38,11 @@ export default {
     }
     if (!fromGame(request, env)) return wrongOrigin();
     return env.ROOMS.getByName(code).fetch(request);
+  },
+
+  /** Runs once a day; see "triggers" in wrangler.jsonc. */
+  async scheduled(_event, env): Promise<void> {
+    if (env.DB) await forgetAddresses(env.DB, Date.now());
   },
 } satisfies ExportedHandler<Env>;
 

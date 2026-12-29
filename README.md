@@ -167,11 +167,11 @@ What it counts:
 - **Places** come from Cloudflare, which looks up each request's IP address for
   free: country, region, city and network. They are approximate.
 
-Each visit's IP address and place are stored until you delete them, and the
-title screen's privacy note says that they are recorded. IP addresses count as
-personal data in some countries. To delete them all, run this in the database's
-console in the Cloudflare dashboard: `UPDATE places SET ip = NULL`. No names or
-email addresses are stored.
+Each visit's IP address is deleted after 90 days by a daily job in the Worker.
+The place stays. The title screen's privacy note says so. IP addresses count as
+personal data in some countries. To delete them all at once, run this in the
+database's console in the Cloudflare dashboard: `UPDATE places SET ip = NULL`.
+No names or email addresses are stored.
 
 ## Tests
 

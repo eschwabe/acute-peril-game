@@ -31,6 +31,8 @@
       "database_id": "b1e808b3-4040-4562-a45c-c8b93ed0c25f",
     },
   ],
+  // Once a day (in UTC), delete the IP addresses of old visits from the stats.
+  "triggers": { "crons": ["17 4 * * *"] },
 
   // For running on this computer: `npm run dev:online` and the end-to-end tests.
   // Its database is a local file, and its stats page's password is "local".
