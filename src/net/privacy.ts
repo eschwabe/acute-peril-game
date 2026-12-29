@@ -29,8 +29,10 @@ export class PrivacyNote {
     summary.textContent = 'Privacy';
     const text = document.createElement('p');
     text.textContent =
-      'This game counts visits, runs, scores and play time, with a random ID saved in your ' +
-      'browser. It asks for no name or email, and has no ads or trackers from other companies.';
+      'This game records visits, runs, scores and play time, with a random ID saved in your ' +
+      'browser, your IP address, and the rough location and network it belongs to. The IP ' +
+      "address is deleted after 90 days. Only the game's owner sees this. It asks for no name " +
+      'or email, and has no ads or trackers from other companies.';
     this.root.className = 'privacy';
     this.root.hidden = true;
     this.root.append(summary, text);
