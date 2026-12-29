@@ -130,7 +130,7 @@ ends with a playable build.
 - Walls that close in for a while, from level 3, using the same moving walls
   as the Apex boss.
 
-## Two-player co-op (in progress)
+## Two-player co-op (done)
 
 One player's browser runs the game, and a free Cloudflare room passes messages
 to the other. Each step is its own pull request.
@@ -143,7 +143,10 @@ to the other. Each step is its own pull request.
    host to the guest, with a lobby on the title screen.
 4. **Rough edges** (done): dropped connections, players leaving, phones locking, and
    reaching the free hosting limit.
-5. **Direct connections** between the browsers, if lag or usage calls for it.
+5. **Direct connections** between the browsers (not needed): messages through the
+   live room took 60 to 75 ms from one player to the other. About 114,000 of them
+   in a day didn't reach the free limit of 100,000 requests, so Cloudflare
+   probably counts 20 messages as one. That allows about 14 hours of co-op a day.
 
 ## Play stats (done)
 
