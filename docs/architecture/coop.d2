@@ -1,0 +1,36 @@
+...@light
+
+vars.d2-config.title: "Acute Peril: a co-op game"
+
+layout: sequence {numbered: false}
+
+host: Host's browser {class: part}
+room: Room {class: part}
+guest: Guest's browser {class: part}
+
+join: Joining {
+  shape: edge-group
+  host -> room: connect as host
+  guest -> room: connect as guest
+  room -> host: joined {class: reply; vertical-gap: 0}
+  room -> guest: joined {class: reply}
+}
+
+play: Playing, up to 20 times a second each way {
+  shape: edge-group
+  host.run: "Runs the game" {shape: page; class: key}
+  host -> room: host frame {vertical-gap: 0}
+  room -> guest: host frame
+  guest.fly: "Flies its own ship" {shape: page; class: accent}
+  guest -> room: guest frame {vertical-gap: 0}
+  room -> host: guest frame
+}
+
+drop: The guest's connection drops {
+  shape: edge-group
+  room -> host: left
+  host.wait: "Pauses the run" {shape: page; class: accent}
+  guest -> room: connect again, same key
+  room -> host: joined {class: reply; vertical-gap: 0}
+  room -> guest: joined {class: reply}
+}

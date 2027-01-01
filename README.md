@@ -191,6 +191,7 @@ request; if an end-to-end test fails, the run has a report with screenshots.
 ## Docs
 
 - [Plan](docs/PLAN.md): the four-step roadmap.
+- [Architecture](docs/ARCHITECTURE.md): the main parts and how they connect, with diagrams.
 - [Game design](docs/DESIGN.md): controls, enemies, scoring, and style.
 
 ## License

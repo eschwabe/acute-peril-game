@@ -17,6 +17,7 @@
     "typecheck:server": "tsc -p server/tsconfig.json",
     "dev:online": "VITE_STATS=1 npm run build && node scripts/online.mjs",
     "deploy": "VITE_STATS=1 npm run build && wrangler deploy --env=\"\"",
+    "diagrams": "node scripts/draw-diagrams.mjs",
     "lint": "oxlint --type-aware --deny-warnings",
     "format": "prettier --write .",
     "format:check": "prettier --check ."

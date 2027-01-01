@@ -1,0 +1,47 @@
+...@light
+
+vars.d2-config.title: "Acute Peril: the program in the browser"
+
+layout: grid {columns: 1; gap: 64}
+
+input: Input {
+  class: panel
+  layout: grid {columns: 2; horizontal-gap: 24; padding: 24}
+  devices: "Keyboard and mouse,\nTouch controls" {class: part}
+  steering: "Steering reader" {class: part}
+}
+
+app: "App\nscreens and main loop" {class: key}
+
+parts: "" {
+  class: group
+  layout: grid {columns: 3; horizontal-gap: 24; padding: 0}
+  game: Game rules {
+    class: panel
+    layout: grid {columns: 1; gap: 12; padding: 24}
+    run: "Run" {class: part}
+    parts: "Arena, Flight, Combat,\nDirector, Score" {class: part}
+    content: "Enemies, Bosses,\nWaves, Upgrades" {class: part}
+  }
+  net: Network {
+    class: panel
+    layout: grid {columns: 1; gap: 12; padding: 24}
+    session: "Session, Link, Lobby" {class: part}
+    sides: "Host, Guest" {class: part}
+    stats: "Stats" {class: part}
+  }
+  view: View {
+    class: panel
+    layout: grid {columns: 1; gap: 12; padding: 24}
+    stage: "Stage" {class: part}
+    screens: "Hud, Menu, Upgrade\npicker, Touch view" {class: part}
+    sound: "Sound" {class: part}
+  }
+}
+
+input -> app: steering
+app -> parts.game: update
+parts.game -> app: run events {class: reply}
+app -> parts.net: read, update
+parts.net -> app: table {class: reply}
+app -> parts.view: effects, layout

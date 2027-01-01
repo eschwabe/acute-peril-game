@@ -1,0 +1,43 @@
+...@light
+
+vars.d2-config.title: "Acute Peril: play stats tables"
+
+direction: right
+
+runs: "runs" {
+  shape: sql-table
+  class: table
+  id: TEXT {constraint: primary-key}
+  player: TEXT
+  session: TEXT
+  mode: "TEXT: solo, host, guest"
+  started: INTEGER
+  ended: INTEGER
+  ending: "TEXT: over, quit"
+  played: "INTEGER, seconds"
+  score: INTEGER
+  level: INTEGER
+}
+
+sessions: "sessions (visits)" {
+  shape: sql-table
+  class: table
+  id: TEXT {constraint: primary-key}
+  player: TEXT
+  started: INTEGER
+  seen: INTEGER
+}
+
+places: "places" {
+  shape: sql-table
+  class: table
+  session: TEXT {constraint: primary-key}
+  ip: "TEXT, cleared after 90 days"
+  country: TEXT
+  region: TEXT
+  city: TEXT
+  network: TEXT
+}
+
+runs.session -> sessions.id
+places.session -> sessions.id
