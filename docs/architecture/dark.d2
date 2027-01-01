@@ -1,17 +1,25 @@
-# The Dark Flagship Terrastruct theme.
+# The Cool Classics theme has no dark version, so this makes one from its colors.
 vars: {
   text: "#f4f6fa"
-  page: "#000410"
-  line: "#6b8afb"
-  arrow: "#6b8afb"
-  panel: "#070b67"
-  part: "#000410"
-  note: "#0b1197"
-  key: "#3733e9"
-  store: "#4918b1"
-  store-line: "#8b5dee"
+  page: "#0a0f25"
+  line: "#4393dd"
+  arrow: "#87bff3"
+  panel: "#12294a"
+  part: "#0a0f25"
+  note: "#174a7c"
+  key: "#0f66b7"
+  store: "#076f6f"
+  store-line: "#77dede"
 
-  d2-config.theme: 201
+  d2-config: {
+    theme: 4
+    theme-overrides: {
+      N1: ${text}
+      N2: "#bbbec9"
+      N7: ${page}
+      AA2: ${store-line}
+    }
+  }
 }
 
 ...@style

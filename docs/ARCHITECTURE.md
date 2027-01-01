@@ -176,9 +176,9 @@ addresses after 90 days. Without the database, the game plays the same.
 
 The diagrams are [D2](https://d2lang.com) files in [architecture/](architecture/).
 They share the classes in `style.d2` and the colors in `light.d2` and
-`dark.d2`, which are D2's Flagship Terrastruct themes. GitHub doesn't draw D2,
-so each one is also committed as a light and a dark SVG. After a change, draw
-them all again and commit the SVGs too. This needs
+`dark.d2`, which come from D2's Cool Classics theme. GitHub doesn't draw D2, so
+each one is also committed as a light and a dark SVG. After a change, draw them
+all again and commit the SVGs too. This needs
 [uv](https://docs.astral.sh/uv/), which downloads the right D2 version:
 
 ```sh
