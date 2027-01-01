@@ -1,13 +1,12 @@
-...@light
+...@style
 
 vars.d2-config.title: "Acute Peril: play stats tables"
-# The background of the rows.
-vars.d2-config.theme-overrides.N7: ${page}
 
 direction: right
 
 runs: "runs" {
   shape: sql-table
+  class: table
   id: TEXT {constraint: primary-key}
   player: TEXT
   session: TEXT
@@ -22,6 +21,7 @@ runs: "runs" {
 
 sessions: "sessions (visits)" {
   shape: sql-table
+  class: table
   id: TEXT {constraint: primary-key}
   player: TEXT
   started: INTEGER
@@ -30,6 +30,7 @@ sessions: "sessions (visits)" {
 
 places: "places" {
   shape: sql-table
+  class: table
   session: TEXT {constraint: primary-key}
   ip: "TEXT, cleared after 90 days"
   country: TEXT
@@ -38,5 +39,5 @@ places: "places" {
   network: TEXT
 }
 
-runs.session -> sessions.id
-places.session -> sessions.id
+runs.session -> sessions.id: {class: to-server}
+places.session -> sessions.id: {class: to-server}

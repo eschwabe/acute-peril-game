@@ -5,17 +5,20 @@ the rules of the game itself, see [Game design](DESIGN.md).
 
 ## The whole system
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="architecture/system-dark.svg">
-  <img alt="Two players' browsers load the game from a Cloudflare Worker, play co-op through its Room, and send it play stats, which it keeps in a D1 database." src="architecture/system.svg">
-</picture>
+![Two players' browsers load the game from a Cloudflare Worker, play co-op through its Room, and send it play stats, which it keeps in a D1 database.](architecture/system.svg)
 
 The game runs in the browser. Alone, it needs nothing but static files, so any
 web host will do. A Cloudflare Worker adds two optional services: rooms for
 two-player co-op, and play stats.
 
 In co-op the host's browser runs the game, and the Worker only passes messages
-along. In the diagrams, orange marks the part that matters most.
+along.
+
+The diagrams use the game's colors. Yellow marks the part to look at first.
+Pink is the game rules, cyan the network and the co-op guest, green the view,
+orange the input, and purple the server. Blue is everything else, such as the
+state and content that the rules work with. An arrow has the color of the part
+it goes to.
 
 | Route on the Worker | What it does | Code |
 | --- | --- | --- |
@@ -30,10 +33,7 @@ and from `ALLOWED_ORIGINS`.
 
 ## The program in the browser
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="architecture/browser-dark.svg">
-  <img alt="App connects four parts: Input, Game rules, Network and View. Game rules and Network call back through the Run events and Table interfaces." src="architecture/browser.svg">
-</picture>
+![App connects four parts: Input, Game rules, Network and View. Game rules and Network call back through the Run events and Table interfaces.](architecture/browser.svg)
 
 `src/main.ts` starts PixiJS and creates one `App`, which connects everything
 else. Each of the four parts is a folder, listed below. Dashed arrows are calls
@@ -71,10 +71,7 @@ owns its own shape (`gfx`) and adds it to a layer.
 
 ## The rules
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="architecture/game-dark.svg">
-  <img alt="Run calls Flight, Director and Combat in order. All three change the Arena." src="architecture/game.svg">
-</picture>
+![Run calls Flight, Director and Combat in order. All three change the Arena.](architecture/game.svg)
 
 A `Run` is one game from start to finish. It creates the parts once and calls
 them each frame, in the order the arrows say. `Arena` also moves its own things
@@ -97,10 +94,7 @@ minions and sounds through `BossActions`, and reports damage as a `BossHit`.
 
 ## One frame
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="architecture/frame-dark.svg">
-  <img alt="Each tick, App reads the friend's messages, updates the run, plays its effects, draws, and sends news to the friend." src="architecture/frame.svg">
-</picture>
+![Each tick, App reads the friend's messages, updates the run, plays its effects, draws, and sends news to the friend.](architecture/frame.svg)
 
 PixiJS calls `App.tick()` before it draws each frame, with a time step of at most
 1/20 of a second. The diagram shows the `playing` state, alone or as the host. A
@@ -109,10 +103,7 @@ guest doesn't call `Run.update()`; see below. Without a friend, the calls to
 
 ## Co-op
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="architecture/coop-dark.svg">
-  <img alt="The host and the guest join a room, then send each other frames through it. If the guest drops out, the run pauses until they are back." src="architecture/coop.svg">
-</picture>
+![The host and the guest join a room, then send each other frames through it. If the guest drops out, the run pauses until they are back.](architecture/coop.svg)
 
 Each side is the authority on different things, so neither player waits for the
 other's browser to see their own ship move or hit something.
@@ -145,10 +136,7 @@ passes frames on without reading them. Its own messages are text, `joined` and
 
 ## Play stats
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="architecture/stats-dark.svg">
-  <img alt="Three tables: runs and places both point to sessions, the visits." src="architecture/stats.svg">
-</picture>
+![Three tables: runs and places both point to sessions, the visits.](architecture/stats.svg)
 
 `Stats` (`net/stats.ts`) sends a `Report` when a visit or run starts, when a run
 ends, when the page is hidden, and every 5 minutes. Each report repeats the
@@ -173,10 +161,10 @@ addresses after 90 days. Without the database, the game plays the same.
 ## Changing the diagrams
 
 The diagrams are [D2](https://d2lang.com) files in [architecture/](architecture/).
-They share the classes in `style.d2` and the colors in `light.d2` and
-`dark.d2`. GitHub doesn't draw D2, so each one is also committed as a light and
-a dark SVG. After a change, draw them all again and commit the SVGs too. This
-needs [uv](https://docs.astral.sh/uv/), which downloads the right D2 version:
+They share the colors and classes in `style.d2`, and the script below adds the
+glow. GitHub doesn't draw D2, so each one is also committed as an SVG. After a
+change, draw them all again and commit the SVGs too. This needs
+[uv](https://docs.astral.sh/uv/), which downloads the right D2 version:
 
 ```sh
 npm run diagrams
