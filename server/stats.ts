@@ -42,6 +42,11 @@ const SCHEMA = [
     city TEXT,
     network TEXT
   ) WITHOUT ROWID`,
+  // Who is signed in to the stats page.
+  `CREATE TABLE IF NOT EXISTS logins (
+    id TEXT PRIMARY KEY,
+    expires INTEGER NOT NULL
+  ) WITHOUT ROWID`,
 ];
 
 /** A player's IP address, and what Cloudflare knows about it. */
@@ -255,13 +260,92 @@ export async function readStats(db: D1Database, since: number, offset: number, m
   };
 }
 
-/** Send the stats to the page, if it knows the password. */
-export async function sendStats(request: Request, env: StatsEnv): Promise<Response> {
-  if (!env.STATS_KEY) return problem(503, 'Set the STATS_KEY secret to turn on this page.');
+/** Days until the stats page asks for the password again. The README names it too. */
+const KEEP_LOGIN = 7;
+
+const COOKIE = 'stats-login';
+
+/**
+ * Sign in to the stats page with the password. The browser gets a random token
+ * in a cookie that scripts can't read, and never has to keep the password.
+ */
+export async function signIn(request: Request, env: StatsEnv): Promise<Response> {
+  if (!env.STATS_KEY) return noPassword();
   const key = request.headers.get('Authorization')?.replace(/^Bearer /, '') ?? '';
-  if (!(await sameText(key, encodeURIComponent(env.STATS_KEY))))
+  if ((await hash(key)) !== (await hash(encodeURIComponent(env.STATS_KEY))))
     return problem(401, 'Wrong password.');
-  if (!env.DB) return problem(503, 'The stats database is not connected yet.');
+  const { DB: db } = env;
+  if (!db) return noDatabase();
+
+  const token = crypto.randomUUID();
+  const id = await loginId(token, env.STATS_KEY);
+  // The cookie of an earlier login is replaced, so end that login too.
+  const old = await loginId(tokenOf(request), env.STATS_KEY);
+  const now = Date.now();
+  const seconds = KEEP_LOGIN * 86_400;
+  try {
+    await withTables(db, () =>
+      db.batch([
+        db.prepare('DELETE FROM logins WHERE expires <= ?1 OR id = ?2').bind(now, old),
+        db
+          .prepare('INSERT INTO logins (id, expires) VALUES (?1, ?2)')
+          .bind(id, now + seconds * 1000),
+      ]),
+    );
+  } catch (error) {
+    return noAnswer(error);
+  }
+  return withCookie(request, token, seconds);
+}
+
+/** End the login in the database too, so a copy of its cookie is no use. */
+export async function signOut(request: Request, env: StatsEnv): Promise<Response> {
+  const { DB: db, STATS_KEY: key } = env;
+  const token = tokenOf(request);
+  if (db && key && token) {
+    const id = await loginId(token, key);
+    try {
+      await withTables(db, () => db.prepare('DELETE FROM logins WHERE id = ?1').bind(id).run());
+    } catch (error) {
+      return noAnswer(error);
+    }
+  }
+  return withCookie(request, '', 0);
+}
+
+async function signedIn(request: Request, db: D1Database, key: string): Promise<boolean> {
+  const token = tokenOf(request);
+  if (!token) return false;
+  const id = await loginId(token, key);
+  const login = await withTables(db, () =>
+    db.prepare('SELECT id FROM logins WHERE id = ?1 AND expires > ?2').bind(id, Date.now()).first(),
+  );
+  return login !== null;
+}
+
+/** What the database keeps for a login. Changing the password ends them all. */
+const loginId = (token: string, key: string) => hash(`${token} ${key}`);
+
+function tokenOf(request: Request): string {
+  const cookies = request.headers.get('Cookie') ?? '';
+  return cookies.match(new RegExp(`(?:^|; )${COOKIE}=([\\w-]+)`))?.[1] ?? '';
+}
+
+function withCookie(request: Request, token: string, seconds: number): Response {
+  // Safari refuses secure cookies from the plain HTTP used for local testing.
+  const secure = new URL(request.url).protocol === 'https:' ? '; Secure' : '';
+  const cookie =
+    `${COOKIE}=${token}; Max-Age=${seconds}; Path=/api/stats; HttpOnly; SameSite=Strict` + secure;
+  return new Response(null, {
+    status: 204,
+    headers: { 'Set-Cookie': cookie, 'Cache-Control': 'no-store' },
+  });
+}
+
+/** Send the stats to the page, if it is signed in. */
+export async function sendStats(request: Request, env: StatsEnv): Promise<Response> {
+  if (!env.STATS_KEY) return noPassword();
+  if (!env.DB) return noDatabase();
 
   const query = new URL(request.url).searchParams;
   const days = Number(query.get('days')) || 0;
@@ -272,18 +356,17 @@ export async function sendStats(request: Request, env: StatsEnv): Promise<Respon
   const today = Math.floor((Date.now() + shift) / DAY) * DAY - shift;
   const since = days > 0 ? today - (days - 1) * DAY : 0;
   try {
+    if (!(await signedIn(request, env.DB, env.STATS_KEY))) return problem(401, 'Not signed in.');
     return json(200, await readStats(env.DB, since, offset, days <= 0));
   } catch (error) {
-    console.error('Stats not read:', error);
-    return problem(503, `The database didn't answer. ${String(error)}`);
+    return noAnswer(error);
   }
 }
 
-/** Compare hashes, so the time it takes says nothing about the password. */
-async function sameText(a: string, b: string): Promise<boolean> {
-  const hash = async (text: string) =>
-    new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))).join();
-  return (await hash(a)) === (await hash(b));
+/** Passwords are compared by hash, so the time it takes says nothing about them. */
+async function hash(text: string): Promise<string> {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 function json(status: number, body: unknown): Response {
@@ -291,3 +374,11 @@ function json(status: number, body: unknown): Response {
 }
 
 const problem = (status: number, text: string) => json(status, { problem: text });
+const noPassword = () => problem(503, 'Set the STATS_KEY secret to turn on this page.');
+const noDatabase = () => problem(503, 'The stats database is not connected yet.');
+
+function noAnswer(error: unknown): Response {
+  console.error('Stats database:', error);
+  // Without the details, as anyone can ask.
+  return problem(503, "The database didn't answer. Try again in a moment.");
+}

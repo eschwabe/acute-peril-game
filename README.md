@@ -151,6 +151,9 @@ To use your own Cloudflare account:
    your choice, for the stats page.
 4. Deploy. The tables are created with the first report.
 
+The stats page asks for the password again after 7 days, or after you sign out.
+Changing `STATS_KEY` signs out every browser.
+
 Without a database, or when the free daily limit is used up, the game plays the
 same and nothing is counted. The `dist/` folder from a plain `npm run build`
 sends no reports at all, unless it was built with `VITE_ROOM_SERVER` as above.

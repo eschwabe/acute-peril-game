@@ -29,6 +29,44 @@ test('a finished run shows up on the stats page', async ({ page, context }) => {
   await expect(stats.locator('#places tr')).not.toHaveCount(1);
 });
 
+test('the stats page stays signed in until you sign out', async ({ context }) => {
+  // Not the usual page, as being refused is an error in its console.
+  const page = await context.newPage();
+  await page.goto(STATS);
+  // Where the page kept the password before it had logins.
+  await page.evaluate(() => localStorage.setItem('acute-peril.stats-key', 'local'));
+  await page.reload();
+  await page.getByLabel('Password').fill('wrong');
+  await page.getByRole('button', { name: 'Show stats' }).click();
+  await expect(page.getByText('Wrong password.')).toBeVisible();
+  await page.getByLabel('Password').fill('local');
+  await page.getByRole('button', { name: 'Show stats' }).click();
+  await expect(page.getByText('Latest visits')).toBeVisible();
+  await expect(page.getByText('Wrong password.')).toBeHidden();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('local');
+
+  await page.reload();
+  await expect(page.getByText('Latest visits')).toBeVisible();
+
+  // Trouble with the service isn't the end of the login.
+  await page.route('**/api/stats?*', (route) => route.abort());
+  await page.getByLabel('Period').selectOption('7');
+  await expect(page.getByText("Couldn't reach the stats service.")).toBeVisible();
+  await expect(page.getByLabel('Password')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.unroute('**/api/stats?*');
+
+  const other = await context.newPage();
+  await other.goto(STATS);
+  await expect(other.getByText('Latest visits')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(other.getByLabel('Password')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(page.getByText('Latest visits')).toBeHidden();
+});
+
 test('playing again starts back at level 1 in the stats', async ({ page }) => {
   const reports = reportsOf(page);
   await startRun(page);

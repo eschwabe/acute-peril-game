@@ -9,6 +9,8 @@ import {
   receiveReport,
   saveReport,
   sendStats,
+  signIn,
+  signOut,
   type StatsEnv,
 } from '../../server/stats';
 
@@ -175,22 +177,92 @@ describe('the stats database', () => {
     expect(placeOf(new Request('http://game'))).toEqual(NOWHERE);
   });
 
-  it('only shows the stats to someone with the password', async () => {
-    const ask = (key: string, env: StatsEnv) =>
-      sendStats(
-        new Request('http://game/api/stats?days=7', {
-          headers: { Authorization: `Bearer ${key}` },
+  describe('signing in', () => {
+    const KEY = 'pa ss é';
+    const login = (key: string, env: StatsEnv, url = 'https://game', Cookie = '') =>
+      signIn(
+        new Request(`${url}/api/stats/login`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${encodeURIComponent(key)}`, Cookie },
         }),
         env,
       );
-    await saveReport(db, report(), NOWHERE, Date.now());
-    const env = { DB: db, STATS_KEY: 'pa ss é' };
-    expect((await ask('wrong', env)).status).toBe(401);
-    expect((await ask('', { DB: db })).status).toBe(503);
-    expect((await ask('undefined', { DB: db })).status).toBe(503);
-    const answer = await ask(encodeURIComponent('pa ss é'), env);
-    expect(answer.status).toBe(200);
-    expect(await answer.json()).toMatchObject({ totals: { players: 1 } });
+    const cookieOf = (r: Response) => r.headers.get('Set-Cookie')!.split(';')[0];
+    const withCookie = (Cookie: string) =>
+      new Request('https://game/api/stats?days=7', { headers: { Cookie } });
+    const ask = (cookie: string, env: StatsEnv) => sendStats(withCookie(cookie), env);
+    afterEach(() => vi.useRealTimers());
+
+    it('takes the right password', async () => {
+      const env = { DB: db, STATS_KEY: KEY };
+      await saveReport(db, report(), NOWHERE, Date.now());
+      expect((await login('wrong', env)).status).toBe(401);
+      expect((await login('', { DB: db })).status).toBe(503);
+      expect((await login('undefined', { DB: db })).status).toBe(503);
+      expect((await login(KEY, { STATS_KEY: KEY })).status).toBe(503);
+      expect((await ask('', env)).status).toBe(401);
+      expect((await ask('stats-login=made-up', env)).status).toBe(401);
+
+      const answer = await ask(`other=1; ${cookieOf(await login(KEY, env))}`, env);
+      expect(answer.status).toBe(200);
+      expect(await answer.json()).toMatchObject({ totals: { players: 1 } });
+    });
+
+    it('keeps the cookie from scripts and other sites', async () => {
+      const env = { DB: db, STATS_KEY: KEY };
+      const cookie = (await login(KEY, env)).headers.get('Set-Cookie');
+      expect(cookie).toMatch(/; HttpOnly; SameSite=Strict; Secure$/);
+      expect(cookie).toContain('Max-Age=604800;');
+      const local = await login(KEY, env, 'http://localhost');
+      expect(local.headers.get('Set-Cookie')).not.toContain('Secure');
+    });
+
+    it('lasts a week, however often it is used', async () => {
+      const env = { DB: db, STATS_KEY: KEY };
+      vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+      const cookie = cookieOf(await login(KEY, env));
+      vi.setSystemTime(NOW + 7 * 86_400_000 - 1);
+      expect((await ask(cookie, env)).status).toBe(200);
+      vi.setSystemTime(NOW + 7 * 86_400_000);
+      expect((await ask(cookie, env)).status).toBe(401);
+    });
+
+    it('ends on signing out, for that browser only', async () => {
+      const env = { DB: db, STATS_KEY: KEY };
+      const here = cookieOf(await login(KEY, env));
+      const elsewhere = cookieOf(await login(KEY, env));
+      const answer = await signOut(withCookie(here), env);
+      expect(answer.headers.get('Set-Cookie')).toContain('stats-login=; Max-Age=0;');
+      expect((await ask(here, env)).status).toBe(401);
+      expect((await ask(elsewhere, env)).status).toBe(200);
+    });
+
+    it('ends when the same browser signs in again', async () => {
+      const env = { DB: db, STATS_KEY: KEY };
+      const first = cookieOf(await login(KEY, env));
+      const second = cookieOf(await login(KEY, env, 'https://game', first));
+      expect((await ask(first, env)).status).toBe(401);
+      expect((await ask(second, env)).status).toBe(200);
+    });
+
+    it('keeps database errors to the log', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const DB = {
+        prepare: () => {
+          throw new Error('inner details');
+        },
+      } as unknown as D1Database;
+      const answer = await ask('stats-login=x', { DB, STATS_KEY: KEY });
+      expect(answer.status).toBe(503);
+      expect(await answer.text()).not.toContain('inner details');
+      expect(log).toHaveBeenCalledOnce();
+      log.mockRestore();
+    });
+
+    it('ends when the password changes', async () => {
+      const cookie = cookieOf(await login(KEY, { DB: db, STATS_KEY: KEY }));
+      expect((await ask(cookie, { DB: db, STATS_KEY: 'new' })).status).toBe(401);
+    });
   });
 });
 

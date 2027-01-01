@@ -11,7 +11,7 @@ import {
   type Role,
   type RoomMessage,
 } from '../src/net/protocol';
-import { forgetAddresses, receiveReport, sendStats, type StatsEnv } from './stats';
+import { forgetAddresses, receiveReport, sendStats, signIn, signOut, type StatsEnv } from './stats';
 import statsPage from './stats.html';
 
 interface Env extends StatsEnv {
@@ -27,6 +27,11 @@ export default {
       if (request.method === 'GET') return sendStats(request, env);
       if (request.method !== 'POST') return new Response('Not allowed', { status: 405 });
       return fromGame(request, env) ? receiveReport(request, env) : wrongOrigin();
+    }
+    if (url.pathname === '/api/stats/login') {
+      if (request.method === 'POST') return signIn(request, env);
+      if (request.method === 'DELETE') return signOut(request, env);
+      return new Response('Not allowed', { status: 405 });
     }
     const code = parseCode(url.pathname.match(/^\/api\/rooms\/(\w+)$/)?.[1] ?? '');
     const role = url.searchParams.get('role');
