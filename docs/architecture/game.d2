@@ -1,4 +1,4 @@
-...@style
+...@light
 
 vars.d2-config.title: "Acute Peril: the parts of a run"
 
@@ -16,22 +16,21 @@ layout: grid {
 
 events: "Run events\nimplemented by App" {class: part}
 run: "Run\none game, start to finish" {class: key}
-flight: "Flight\nships, guns, pull of wells" {class: rules}
-director: "Director\nwaves, hazards, bosses" {class: rules}
-combat: "Combat\nhits, kills, lives" {class: rules}
+flight: "Flight\nships, guns, pull of wells" {class: part}
+director: "Director\nwaves, hazards, bosses" {class: part}
+combat: "Combat\nhits, kills, lives" {class: part}
 arena: "Arena\neverything in play" {class: part}
 score: "Score\npoints, lives, multiplier" {class: part}
 content: "Waves and Bosses\nwhat each level holds" {class: part}
 
-run -> events: "effects, level done, game over" {class: [to-part; reply]}
-run -> flight: "first" {class: to-rules}
-run -> director: "second" {class: to-rules}
-run -> combat: "third" {class: to-rules}
-combat -> flight: break ship {class: to-rules}
-flight -> arena: {class: to-part}
-combat -> arena: {class: to-part}
-# With the to-part class, these two would cross.
-director -> arena: {style.stroke: ${blue}}
-director -> score: {style.stroke: ${blue}}
-combat -> score: {class: to-part}
-director -> content: plan wave {class: to-part}
+run -> events: "effects, level done, game over" {class: reply}
+run -> flight: "first"
+run -> director: "second"
+run -> combat: "third"
+combat -> flight: break ship
+flight -> arena
+combat -> arena
+director -> arena
+director -> score
+combat -> score
+director -> content: plan wave

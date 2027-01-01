@@ -1,4 +1,4 @@
-...@style
+...@light
 
 vars.d2-config.title: "Acute Peril: play stats tables"
 
@@ -39,5 +39,5 @@ places: "places" {
   network: TEXT
 }
 
-runs.session -> sessions.id: {class: to-server}
-places.session -> sessions.id: {class: to-server}
+runs.session -> sessions.id
+places.session -> sessions.id

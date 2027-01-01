@@ -1,94 +1,40 @@
-# Neon colors based on the game's own, in COLORS in src/game/config.ts.
-# scripts/draw-diagrams.mjs adds the glow.
 vars: {
-  page: "#05050a"
-  text: "#ffffff"
-  quiet: "#b8c4ff"
-
-  blue: "#4e67ce"
-  yellow: "#cdb540"
-  pink: "#c8316f"
-  cyan: "#2ea4b6"
-  green: "#82b42e"
-  orange: "#b46d2d"
-  purple: "#9457ce"
-
   d2-config: {
     layout-engine: tala
-    theme: 200
-    pad: 24
-    # What no class sets: the arrows and their labels, and the frames in a sequence.
+    pad: 16
+    # What no class sets: the arrows, and the frames in a sequence.
     theme-overrides: {
-      N1: ${text}
-      N2: ${quiet}
-      N3: "#34407a"
-      N7: ${page}
-      B1: "#8ea4ff"
-      B2: "#8ea4ff"
-      B6: ${page}
+      N3: ${line}
+      B1: ${arrow}
+      B2: ${arrow}
+      B6: ${panel}
     }
   }
 }
 
-style.fill: ${page}
-
 classes: {
-  # What each color stands for.
   part: {
-    style: {fill: "#0c1230"; stroke: ${blue}; stroke-width: 1; font-color: ${text}; border-radius: 6; bold: false}
+    style: {fill: ${part}; stroke: ${line}; stroke-width: 1; font-color: ${text}; border-radius: 6; bold: false}
   }
+  # The part to look at first.
   key: {
-    style: {fill: "#3a3000"; stroke: ${yellow}; stroke-width: 2; font-color: ${text}; border-radius: 6; bold: true}
+    style: {fill: ${key}; stroke: ${line}; stroke-width: 1; font-color: "#ffffff"; border-radius: 6; bold: true}
   }
-  rules: {
-    style: {fill: "#330a1d"; stroke: ${pink}; stroke-width: 1; font-color: ${text}; border-radius: 6; bold: false}
+  note: {
+    style: {fill: ${note}; stroke: ${line}; stroke-width: 1; font-color: ${text}; bold: false}
   }
-  net: {
-    style: {fill: "#062a33"; stroke: ${cyan}; stroke-width: 1; font-color: ${text}; border-radius: 6; bold: false}
+  store: {
+    style: {fill: ${store}; stroke: ${store-line}; stroke-width: 1; font-color: ${text}; bold: false}
   }
-  view: {
-    style: {fill: "#1e2c06"; stroke: ${green}; stroke-width: 1; font-color: ${text}; border-radius: 6; bold: false}
-  }
-  input: {
-    style: {fill: "#331b06"; stroke: ${orange}; stroke-width: 1; font-color: ${text}; border-radius: 6; bold: false}
-  }
-  server: {
-    style: {fill: "#220f38"; stroke: ${purple}; stroke-width: 1; font-color: ${text}; border-radius: 6; bold: false}
-  }
-
-  # Boxes around other parts: a tint and no border, so that the lines stay few.
-  part-panel: {
-    style: {fill: "#0d1020"; stroke: transparent; font-color: ${text}; border-radius: 10; font-size: 20}
-  }
-  rules-panel: {
-    style: {fill: "#1c0a16"; stroke: transparent; font-color: ${text}; border-radius: 10; font-size: 20}
-  }
-  net-panel: {
-    style: {fill: "#0a1920"; stroke: transparent; font-color: ${text}; border-radius: 10; font-size: 20}
-  }
-  view-panel: {
-    style: {fill: "#151c0f"; stroke: transparent; font-color: ${text}; border-radius: 10; font-size: 20}
-  }
-  input-panel: {
-    style: {fill: "#1c120e"; stroke: transparent; font-color: ${text}; border-radius: 10; font-size: 20}
-  }
-  server-panel: {
-    style: {fill: "#150e20"; stroke: transparent; font-color: ${text}; border-radius: 10; font-size: 20}
-  }
-
-  # Arrows take the color of the part they go to.
-  to-key.style.stroke: ${yellow}
-  to-part.style.stroke: ${blue}
-  to-rules.style.stroke: ${pink}
-  to-net.style.stroke: ${cyan}
-  to-view.style.stroke: ${green}
-  to-server.style.stroke: ${purple}
-  reply.style.stroke-dash: 3
-
+  # The fill is for the header and the lines, and the stroke for the rows.
   table: {
-    style: {fill: "#35185a"; stroke: "#090a16"; font-color: ${text}}
+    style: {fill: ${line}; stroke: ${page}; font-color: "#0a0f25"}
   }
-
+  # A box around other parts. A tint and no border keep the lines few.
+  panel: {
+    style: {fill: ${panel}; stroke: transparent; font-color: ${text}; border-radius: 10; font-size: 20}
+  }
+  reply.style.stroke-dash: 3
   # Only holds other parts.
   group: {
     style: {fill: transparent; stroke: transparent}

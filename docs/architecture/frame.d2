@@ -1,21 +1,21 @@
-...@style
+...@light
 
 vars.d2-config.title: "Acute Peril: one frame"
 
 layout: sequence {numbered: false}
 
 app: App {class: part}
-net: Session {class: net}
-run: Run {class: rules}
-view: "Stage, Hud, Sound" {class: view}
+net: Session {class: part}
+run: Run {class: part}
+view: "Stage, Hud, Sound" {class: part}
 
-app -> net: read messages {class: to-net}
-app -> run: update {class: to-rules}
-run -> app: ask for steering {class: to-part}
-app -> run: steering {class: [to-rules; reply]}
+app -> net: read messages
+app -> run: update
+run -> app: ask for steering
+app -> run: steering {class: reply}
 run.rules: "Flight: ships, guns, wells\nArena: shots, pickups, shards\nDirector: waves, hazards\nArena: enemies\nDirector: boss\nCombat: collisions" {shape: page; class: key}
-run -> app: effects, at any step {class: to-part}
-app -> view: play effects {class: to-view}
-app -> net: pass effects on, as host {class: to-net}
-app -> view: update and draw {class: to-view}
-app -> net: send news when due {class: to-net}
+run -> app: effects, at any step
+app -> view: play effects
+app -> net: pass effects on, as host
+app -> view: update and draw
+app -> net: send news when due

@@ -1,35 +1,35 @@
-...@style
+...@light
 
 vars.d2-config.title: "Acute Peril: the whole system"
 
 layout: grid {columns: 1; gap: 64}
 
 browsers: Players' browsers {
-  class: part-panel
+  class: panel
   layout: grid {columns: 2; horizontal-gap: 96; padding: 24}
   host: "Solo player or co-op host\nruns the game" {class: key}
-  guest: "Co-op guest\nflies its own ship" {class: net}
+  guest: "Co-op guest\nflies its own ship" {class: part}
 }
 
 worker: Cloudflare Worker {
-  class: server-panel
+  class: panel
   # The arrows from above need the space at the top.
   label.near: bottom-left
   layout: grid {columns: 3; horizontal-gap: 80; padding: 24}
-  files: "Static files\nthe built game" {class: server}
-  room: "Room\none per co-op game" {class: server}
-  stats: "Play stats\nvisits and runs" {class: server}
+  files: "Static files\nthe built game" {class: part}
+  room: "Room\none per co-op game" {class: part}
+  stats: "Play stats\nvisits and runs" {class: part}
 }
 
 store: "" {
   class: group
   layout: grid {columns: 2; horizontal-gap: 64; padding: 0}
   owner: "Owner" {class: part; height: 72}
-  db: "D1 database" {class: server; shape: cylinder; height: 88}
+  db: "D1 database" {class: store; shape: cylinder; height: 88}
 }
 
-browsers -> worker.files: load the game {class: to-server}
-browsers <-> worker.room: WebSocket {class: to-server}
-browsers -> worker.stats: reports {class: to-server}
-store.owner -> worker.stats: stats page {class: to-server}
-worker.stats <-> store.db: SQL {class: to-server}
+browsers -> worker.files: load the game
+browsers <-> worker.room: WebSocket
+browsers -> worker.stats: reports
+store.owner -> worker.stats: stats page
+worker.stats <-> store.db: SQL
