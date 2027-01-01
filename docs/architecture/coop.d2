@@ -21,7 +21,7 @@ play: Playing, up to 20 times a second each way {
   host.run: "Runs the game" {shape: page; class: key}
   host -> room: host frame {vertical-gap: 0}
   room -> guest: host frame
-  guest.fly: "Flies its own ship" {shape: page; class: note}
+  guest.fly: "Flies its own ship" {shape: page; class: accent}
   guest -> room: guest frame {vertical-gap: 0}
   room -> host: guest frame
 }
@@ -29,7 +29,7 @@ play: Playing, up to 20 times a second each way {
 drop: The guest's connection drops {
   shape: edge-group
   room -> host: left
-  host.wait: "Pauses the run" {shape: page; class: note}
+  host.wait: "Pauses the run" {shape: page; class: accent}
   guest -> room: connect again, same key
   room -> host: joined {class: reply; vertical-gap: 0}
   room -> guest: joined {class: reply}
