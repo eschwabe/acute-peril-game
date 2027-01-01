@@ -19,7 +19,8 @@ function draw(source, name) {
     stdio: ['pipe', 'inherit', 'inherit'],
   });
   if (error) throw error;
-  if (status) process.exit(status);
+  // A process that a signal ended has no status.
+  if (status !== 0) process.exit(status ?? 1);
 }
 
 for (const file of readdirSync(FOLDER)) {

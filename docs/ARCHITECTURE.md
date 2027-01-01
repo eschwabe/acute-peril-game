@@ -154,7 +154,9 @@ passes frames on without reading them. Its own messages are text, `joined` and
 
 `Stats` (`net/stats.ts`) sends a `Report` when a visit or run starts, when a run
 ends, when the page is hidden, and every 5 minutes. Each report repeats the
-whole state of the visit and run, so the next one makes up for one that is lost.
+whole state of the visit and the current run, so the next one makes up for one
+that is lost. The report of a run's end is sent only once. If it is lost, the
+run stays as its last report left it, with no ending.
 `parseReport()` in `net/report.ts` checks it on the server, which imports the
 same file.
 
