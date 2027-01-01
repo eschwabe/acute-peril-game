@@ -28,8 +28,7 @@ function glow(svg) {
   const colors = new Set(Array.from(svg.matchAll(/ stroke="(#[0-9a-f]{6})"/gi), (m) => m[1]));
   const rules = Array.from(
     colors,
-    (c) =>
-      `[stroke="${c}"]:not(.stroke-N3){filter:drop-shadow(0 0 2px ${c}) drop-shadow(0 0 7px ${c}90)}`,
+    (c) => `[stroke="${c}"]:not(.stroke-N3){filter:drop-shadow(0 0 4px ${c}70)}`,
   );
   // The lid of a cylinder is a second path. Its fill would glow too, and show a seam.
   rules.push('.shape path+path{fill:none}');

@@ -5,14 +5,14 @@ vars.d2-config.title: "Acute Peril: the whole system"
 layout: grid {columns: 1; gap: 64}
 
 browsers: Players' browsers {
-  class: [part; panel]
+  class: part-panel
   layout: grid {columns: 2; horizontal-gap: 96; padding: 24}
   host: "Solo player or co-op host\nruns the game" {class: key}
   guest: "Co-op guest\nflies its own ship" {class: net}
 }
 
 worker: Cloudflare Worker {
-  class: [server; panel]
+  class: server-panel
   # The arrows from above need the space at the top.
   label.near: bottom-left
   layout: grid {columns: 3; horizontal-gap: 80; padding: 24}
