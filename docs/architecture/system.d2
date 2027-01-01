@@ -1,0 +1,30 @@
+...@brand
+
+vars: {
+  d2-config: {
+    title: "Acute Peril: the whole system"
+    description: "Two players' browsers load the game from a Cloudflare Worker, play co-op through its Room, and send it play stats, which it keeps in a D1 database. The owner reads them on a private page."
+  }
+}
+
+direction: right
+
+browsers: "Players' browsers" {
+  host: "Solo player or co-op host\nruns the game" {class: focal}
+  guest: "Co-op guest\nflies its own ship"
+}
+
+worker: "Cloudflare Worker" {
+  assets: "Static files\ndist/"
+  room: "Room\none per co-op game"
+  stats: "Play stats\nserver/stats.ts"
+}
+
+db: "D1 database" {shape: cylinder}
+owner: "Owner" {shape: person}
+
+worker.assets -> browsers: "HTTPS"
+browsers <-> worker.room: "WebSocket"
+browsers -> worker.stats: "reports"
+worker.stats <-> db: "SQL"
+owner -> worker.stats: "/stats page"

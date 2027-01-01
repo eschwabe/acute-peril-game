@@ -1,0 +1,39 @@
+...@brand
+
+vars: {
+  d2-config: {
+    title: "Acute Peril: a co-op game"
+    description: "The host and then the guest join a room by WebSocket. While they play, each sends the other frames through the room. If the guest drops out, the host's run pauses until the guest is back."
+  }
+}
+
+layout: sequence
+
+host: "Host's browser" {class: focal}
+room: "Room"
+guest: "Guest's browser"
+
+join: "Joining" {
+  shape: edge-group
+  host -> room: "connect as host"
+  guest -> room: "connect as guest"
+  room -> host: "joined"
+  room -> guest: "joined"
+}
+
+play: "Playing: up to 20 messages a second each way" {
+  shape: edge-group
+  host -> room: "Frame<HostInfo>"
+  room -> guest: "same bytes"
+  guest -> room: "Frame<GuestInfo>"
+  room -> host: "same bytes"
+}
+
+drop: "The guest's connection drops" {
+  shape: edge-group
+  room -> host: "left"
+  host -> host: "pause the run"
+  guest -> room: "connect again, same key"
+  room -> host: "joined"
+  room -> guest: "joined"
+}

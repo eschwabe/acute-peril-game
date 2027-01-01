@@ -1,0 +1,20 @@
+# Shared look. Classes only set strokes, so that they work in dark mode too.
+vars: {
+  d2-config: {
+    layout-engine: tala
+    theme: "Neutral Grey"
+    dark-theme: "Dark Mauve"
+    pad: 24
+  }
+}
+
+classes: {
+  focal: {
+    style.stroke: "#d9480f"
+    style.stroke-width: 3
+  }
+  # A call back through an interface, so that the caller doesn't import the other side.
+  callback: {
+    style.stroke-dash: 4
+  }
+}

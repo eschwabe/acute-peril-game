@@ -1,0 +1,45 @@
+...@brand
+
+vars: {
+  d2-config: {
+    title: "Acute Peril: play stats tables"
+    description: "Three D1 tables. Each row in runs and each row in places points to a visit in sessions by its ID."
+  }
+}
+
+direction: right
+
+runs: "runs" {
+  shape: sql-table
+  id: TEXT {constraint: primary-key}
+  player: TEXT
+  session: TEXT
+  mode: "TEXT: solo, host, guest"
+  started: INTEGER
+  ended: INTEGER
+  ending: "TEXT: over, quit"
+  played: "INTEGER, seconds"
+  score: INTEGER
+  level: INTEGER
+}
+
+sessions: "sessions (visits)" {
+  shape: sql-table
+  id: TEXT {constraint: primary-key}
+  player: TEXT
+  started: INTEGER
+  seen: INTEGER
+}
+
+places: "places" {
+  shape: sql-table
+  session: TEXT {constraint: primary-key}
+  ip: "TEXT, cleared after 90 days"
+  country: TEXT
+  region: TEXT
+  city: TEXT
+  network: TEXT
+}
+
+runs.session -> sessions.id
+places.session -> sessions.id

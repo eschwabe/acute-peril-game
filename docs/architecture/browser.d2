@@ -1,0 +1,46 @@
+...@brand
+
+vars: {
+  d2-config: {
+    title: "Acute Peril: the program in the browser"
+    description: "App ties together four folders: input, view, game and net. App calls each of them. Game and net call back through the RunEvents and Table interfaces, which App implements."
+  }
+}
+
+direction: down
+
+app: "App (src/app.ts)\nscreens and main loop" {class: focal}
+
+input: "src/input" {
+  layout: grid {columns: 1; gap: 12}
+  devices: "Input, TouchControls"
+  steering: "readSteering()"
+}
+
+game: "src/game" {
+  layout: grid {columns: 1; gap: 12}
+  run: "Run"
+  parts: "Arena, Flight, Combat,\nDirector, Score"
+  content: "enemies, bosses,\nwaves, upgrades"
+}
+
+net: "src/net" {
+  layout: grid {columns: 1; gap: 12}
+  session: "Session, Link, Lobby"
+  sides: "Host, Guest"
+  stats: "Stats"
+}
+
+view: "src/view" {
+  layout: grid {columns: 1; gap: 12}
+  stage: "Stage"
+  screens: "Hud, Menu,\nUpgradePicker, TouchView"
+  sfx: "Sfx"
+}
+
+input -> app: "Steering"
+app -> game: "update()"
+game -> app: "RunEvents" {class: callback}
+app -> net: "read(), update()"
+net -> app: "Table" {class: callback}
+app -> view: "Effect, Layout"

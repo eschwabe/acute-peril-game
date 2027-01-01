@@ -44,6 +44,7 @@ npm run test:e2e -- --project=chromium         # or webkit, iphone
 - `server/`: the Cloudflare Worker. `index.ts` has the co-op rooms, `stats.ts` the play stats in D1, and `stats.html` their page. It must keep working without the database.
 - `src/test-tools.ts`: the `window.__peril` helpers.
 - `tests/unit/`: game rules. `tests/e2e/`: the built game in real browsers.
+- `docs/ARCHITECTURE.md`: the parts and the interfaces between them. Update it, and its D2 diagrams in `docs/architecture/`, when those change.
 - `docs/DESIGN.md`: controls, enemies, scoring and style. Update it when behavior changes.
 
 ## Conventions

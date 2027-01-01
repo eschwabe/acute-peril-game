@@ -1,0 +1,34 @@
+...@brand
+
+vars: {
+  d2-config: {
+    title: "Acute Peril: the parts of a run"
+    description: "Run calls Flight, Director and Combat in order each frame. All three change the Arena. Director and Combat also change the Score. Director gets its content from waves and bosses. They report what happened through RunEvents."
+  }
+}
+
+direction: down
+layout: hierarchical
+
+run: "Run\none game, start to finish" {class: focal}
+
+flight: "Flight\nships, guns, pull of wells"
+director: "Director\nwaves, hazards, bosses"
+combat: "Combat\nhits, kills, lives"
+
+arena: "Arena\neverything in play"
+score: "Score\npoints, lives, multiplier"
+events: "RunEvents\nimplemented by App"
+content: "waves.ts, bosses/\nwhat each level holds"
+
+run -> flight: "1"
+run -> director: "2"
+run -> combat: "3"
+combat -> flight: "breakShip()"
+flight -> arena
+director -> arena: "spawns"
+combat -> arena
+director -> score: "level bonus"
+combat -> score
+director -> content: "planWave(),\ncreateBoss()"
+run -> events: "effects,\nlevelDone(),\ngameOver()" {class: callback}
