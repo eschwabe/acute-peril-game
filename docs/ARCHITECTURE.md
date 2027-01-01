@@ -12,7 +12,7 @@ web host will do. A Cloudflare Worker adds two optional services: rooms for
 two-player co-op, and play stats.
 
 In co-op the host's browser runs the game, and the Worker only passes messages
-along. In the diagrams, the orange outline marks the part that matters most.
+along. In the diagrams, the thick blue outline marks the part that matters most.
 
 | Route on the Worker | What it does | Code |
 | --- | --- | --- |
@@ -27,17 +27,18 @@ and from `ALLOWED_ORIGINS`.
 
 ## The program in the browser
 
-![App connects four folders: input, game, net and view. Game and net call back through the RunEvents and Table interfaces.](architecture/browser.svg)
+![App connects four parts: Input, Game rules, Network and View. Game rules and Network call back through the Run events and Table interfaces.](architecture/browser.svg)
 
 `src/main.ts` starts PixiJS and creates one `App`, which connects everything
-else. Dashed arrows are calls back through an interface that `App` implements.
+else. Each of the four parts is a folder, listed below. Dashed arrows are calls
+back through an interface that `App` implements.
 
 | Folder | Job | May import |
 | --- | --- | --- |
 | `src/game/` | The rules | Only itself and PixiJS. The linter enforces this. |
 | `src/input/` | Keyboard, mouse and touch | `game` |
 | `src/view/` | Drawing and sound | `game`, `input` |
-| `src/net/` | Co-op and play stats | `game`, plus the font from `view` and `keepAwake()` from `input` |
+| `src/net/` | Network: co-op and play stats | `game`, plus the font from `view` and `keepAwake()` from `input` |
 | `src/app.ts` | Screens and the main loop | Everything |
 
 Except for the last row, only the rule for `src/game/` is checked. The others

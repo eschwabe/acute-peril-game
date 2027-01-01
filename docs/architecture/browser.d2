@@ -3,44 +3,44 @@
 vars: {
   d2-config: {
     title: "Acute Peril: the program in the browser"
-    description: "App ties together four folders: input, view, game and net. App calls each of them. Game and net call back through the RunEvents and Table interfaces, which App implements."
+    description: "App ties together four parts: Input, View, Game rules and Network. App calls each of them. Game rules and Network call back through the Run events and Table interfaces, which App implements."
   }
 }
 
 direction: down
 
-app: "App (src/app.ts)\nscreens and main loop" {class: focal}
+app: "App\nscreens and main loop" {class: focal}
 
-input: "src/input" {
+input: "Input" {
   layout: grid {columns: 1; gap: 12}
-  devices: "Input, TouchControls"
-  steering: "readSteering()"
+  devices: "Keyboard and mouse,\nTouch controls"
+  steering: "Steering reader"
 }
 
-game: "src/game" {
+game: "Game rules" {
   layout: grid {columns: 1; gap: 12}
   run: "Run"
   parts: "Arena, Flight, Combat,\nDirector, Score"
-  content: "enemies, bosses,\nwaves, upgrades"
+  content: "Enemies, Bosses,\nWaves, Upgrades"
 }
 
-net: "src/net" {
+net: "Network" {
   layout: grid {columns: 1; gap: 12}
   session: "Session, Link, Lobby"
   sides: "Host, Guest"
   stats: "Stats"
 }
 
-view: "src/view" {
+view: "View" {
   layout: grid {columns: 1; gap: 12}
   stage: "Stage"
-  screens: "Hud, Menu,\nUpgradePicker, TouchView"
-  sfx: "Sfx"
+  screens: "Hud, Menu,\nUpgrade picker, Touch view"
+  sfx: "Sound"
 }
 
 input -> app: "Steering"
-app -> game: "update()"
-game -> app: "RunEvents" {class: callback}
-app -> net: "read(), update()"
+app -> game: "update"
+game -> app: "Run events" {class: callback}
+app -> net: "read, update"
 net -> app: "Table" {class: callback}
-app -> view: "Effect, Layout"
+app -> view: "Effects, layout"

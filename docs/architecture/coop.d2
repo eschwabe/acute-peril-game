@@ -23,9 +23,9 @@ join: "Joining" {
 
 play: "Playing: up to 20 messages a second each way" {
   shape: edge-group
-  host -> room: "Frame<HostInfo>"
+  host -> room: "host frame"
   room -> guest: "same bytes"
-  guest -> room: "Frame<GuestInfo>"
+  guest -> room: "guest frame"
   room -> host: "same bytes"
 }
 
