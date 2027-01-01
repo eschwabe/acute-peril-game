@@ -12,7 +12,7 @@ web host will do. A Cloudflare Worker adds two optional services: rooms for
 two-player co-op, and play stats.
 
 In co-op the host's browser runs the game, and the Worker only passes messages
-along. In the diagrams, the thick blue outline marks the part that matters most.
+along. In the diagrams, the thick orange outline marks the part that matters most.
 
 | Route on the Worker | What it does | Code |
 | --- | --- | --- |
