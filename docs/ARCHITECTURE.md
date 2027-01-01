@@ -169,7 +169,7 @@ addresses after 90 days. Without the database, the game plays the same.
 | High scores, alone and co-op | The browser's localStorage (`game/scores.ts`) |
 | The random player ID for stats | The browser's localStorage (`net/stats.ts`) |
 | Visits, runs and places | The D1 database |
-| The stats password | The Worker's `STATS_KEY` secret |
+| The stats password | The Worker's `STATS_KEY` secret, and the localStorage of each browser that signs in to `/stats`, as plain text (`server/stats.html`) |
 | Co-op runs | Nowhere. They last as long as the host's page. |
 
 ## Changing the diagrams
