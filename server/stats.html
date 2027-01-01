@@ -59,6 +59,7 @@
         font: inherit;
         font-size: 16px;
       }
+      #controls,
       form {
         display: flex;
         flex-wrap: wrap;
@@ -167,12 +168,15 @@
   <body>
     <header>
       <h1>Acute Peril stats</h1>
-      <select id="days" aria-label="Period" hidden>
-        <option value="7">Last 7 days</option>
-        <option value="30" selected>Last 30 days</option>
-        <option value="90">Last 90 days</option>
-        <option value="0">All time</option>
-      </select>
+      <div id="controls" hidden>
+        <select id="days" aria-label="Period">
+          <option value="7">Last 7 days</option>
+          <option value="30" selected>Last 30 days</option>
+          <option value="90">Last 90 days</option>
+          <option value="0">All time</option>
+        </select>
+        <button id="sign-out" type="button">Sign out</button>
+      </div>
     </header>
     <p id="problem" role="alert" hidden></p>
     <form id="login" hidden>
@@ -217,7 +221,9 @@
       </p>
     </main>
     <script type="module">
-      const KEY = 'acute-peril.stats-key';
+      // This page used to keep the password here.
+      localStorage.removeItem('acute-peril.stats-key');
+
       const $ = (id) => document.getElementById(id);
       const number = (n) => Math.round(n ?? 0).toLocaleString();
       const time = (ms) =>
@@ -412,36 +418,48 @@
         $('problem').textContent = problem;
         $('problem').hidden = !problem;
         $('login').hidden = false;
-        $('stats').hidden = $('days').hidden = true;
+        $('stats').hidden = $('controls').hidden = true;
+      }
+
+      /** Ask the stats service. Trouble comes back as a problem to show. */
+      async function ask(path, options) {
+        try {
+          const response = await fetch(path, options);
+          if (response.status === 204) return {};
+          return { ...(await response.json()), status: response.status };
+        } catch {
+          return { problem: "Couldn't reach the stats service. Try again in a moment." };
+        }
       }
 
       async function load() {
-        const key = localStorage.getItem(KEY);
-        if (!key) return showLogin('');
         const days = Number($('days').value);
-        let answer;
-        try {
-          const response = await fetch(
-            `/api/stats?days=${days}&offset=${-new Date().getTimezoneOffset()}`,
-            // Headers only take plain letters, and a password may have others.
-            { headers: { Authorization: `Bearer ${encodeURIComponent(key)}` } },
-          );
-          answer = await response.json();
-          if (response.status === 401) localStorage.removeItem(KEY);
-        } catch {
-          answer = { problem: "Couldn't reach the stats service. Try again in a moment." };
-        }
-        if (answer.problem) return showLogin(answer.problem);
+        const offset = -new Date().getTimezoneOffset();
+        const answer = await ask(`/api/stats?days=${days}&offset=${offset}`);
+        if (answer.problem) return showLogin(answer.status === 401 ? '' : answer.problem);
         $('problem').hidden = $('login').hidden = true;
-        $('stats').hidden = $('days').hidden = false;
+        $('stats').hidden = $('controls').hidden = false;
         draw(answer, days);
       }
 
-      $('login').addEventListener('submit', (e) => {
+      $('login').addEventListener('submit', async (e) => {
         e.preventDefault();
-        localStorage.setItem(KEY, $('key').value);
+        // Headers only take plain letters, and a password may have others.
+        const key = encodeURIComponent($('key').value);
         $('key').value = '';
-        load();
+        const { problem } = await ask('/api/stats/login', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${key}` },
+        });
+        if (problem) showLogin(problem);
+        else load();
+      });
+      $('sign-out').addEventListener('click', async () => {
+        const { problem } = await ask('/api/stats/login', { method: 'DELETE' });
+        // Loading the page again leaves none of the stats behind in it.
+        if (!problem) return location.reload();
+        $('problem').textContent = `You are still signed in. ${problem}`;
+        $('problem').hidden = false;
       });
       $('days').addEventListener('change', load);
       load();

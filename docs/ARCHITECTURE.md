@@ -24,7 +24,9 @@ In the diagrams, a solid blue box is the part to look at first.
 | `/` and other files | Serves the built game | `assets` in `wrangler.jsonc` |
 | `/api/rooms/CODE?role=host\|guest&key=...` | Opens a WebSocket to a room | `Room` in `server/index.ts` |
 | `POST /api/stats` | Saves a report; answers 204 even if that fails | `receiveReport()` in `server/stats.ts` |
-| `GET /api/stats` | Returns the stats, given the password | `sendStats()` in `server/stats.ts` |
+| `GET /api/stats` | Returns the stats to a browser that is signed in | `sendStats()` in `server/stats.ts` |
+| `POST /api/stats/login` | Signs in to the stats page, given the password | `signIn()` in `server/stats.ts` |
+| `DELETE /api/stats/login` | Signs out | `signOut()` in `server/stats.ts` |
 | `/stats` | The stats page, which asks for the password | `server/stats.html` |
 
 The rooms and `POST /api/stats` only accept requests from the game's own site
@@ -171,7 +173,8 @@ addresses after 90 days. Without the database, the game plays the same.
 | High scores, alone and co-op | The browser's localStorage (`game/scores.ts`) |
 | The random player ID for stats | The browser's localStorage (`net/stats.ts`) |
 | Visits, runs and places | The D1 database |
-| The stats password | The Worker's `STATS_KEY` secret, and the localStorage of each browser that signs in to `/stats`, as plain text (`server/stats.html`) |
+| The stats password | The Worker's `STATS_KEY` secret |
+| Who is signed in to `/stats` | A random token in a cookie that scripts can't read, for 7 days, and its hash in the D1 table `logins`, which the diagram above leaves out (`server/stats.ts`) |
 | Co-op runs | Nowhere. They last as long as the host's page. |
 
 ## Changing the diagrams

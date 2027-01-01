@@ -29,6 +29,31 @@ test('a finished run shows up on the stats page', async ({ page, context }) => {
   await expect(stats.locator('#places tr')).not.toHaveCount(1);
 });
 
+test('the stats page stays signed in until you sign out', async ({ context }) => {
+  // Not the usual page, as being refused is an error in its console.
+  const page = await context.newPage();
+  await page.goto(STATS);
+  // Where the page kept the password before it had logins.
+  await page.evaluate(() => localStorage.setItem('acute-peril.stats-key', 'local'));
+  await page.reload();
+  await page.getByLabel('Password').fill('wrong');
+  await page.getByRole('button', { name: 'Show stats' }).click();
+  await expect(page.getByText('Wrong password.')).toBeVisible();
+  await page.getByLabel('Password').fill('local');
+  await page.getByRole('button', { name: 'Show stats' }).click();
+  await expect(page.getByText('Latest visits')).toBeVisible();
+  await expect(page.getByText('Wrong password.')).toBeHidden();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('local');
+
+  await page.reload();
+  await expect(page.getByText('Latest visits')).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByLabel('Password')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(page.getByText('Latest visits')).toBeHidden();
+});
+
 test('playing again starts back at level 1 in the stats', async ({ page }) => {
   const reports = reportsOf(page);
   await startRun(page);
