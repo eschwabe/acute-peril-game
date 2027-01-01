@@ -1,30 +1,35 @@
-...@brand
+...@light
 
-vars: {
-  d2-config: {
-    title: "Acute Peril: the whole system"
-    description: "Two players' browsers load the game from a Cloudflare Worker, play co-op through its Room, and send it play stats, which it keeps in a D1 database. The owner reads them on a private page."
-  }
+vars.d2-config.title: "Acute Peril: the whole system"
+
+layout: grid {columns: 1; gap: 64}
+
+browsers: Players' browsers {
+  class: panel
+  layout: grid {columns: 2; horizontal-gap: 96; padding: 24}
+  host: "Solo player or co-op host\nruns the game" {class: key}
+  guest: "Co-op guest\nflies its own ship" {class: part}
 }
 
-direction: right
-
-browsers: "Players' browsers" {
-  host: "Solo player or co-op host\nruns the game" {class: focal}
-  guest: "Co-op guest\nflies its own ship"
+worker: Cloudflare Worker {
+  class: panel
+  # The arrows from above need the space at the top.
+  label.near: bottom-left
+  layout: grid {columns: 3; horizontal-gap: 64; padding: 24}
+  files: "Static files\nthe built game" {class: part}
+  room: "Room\none per co-op game" {class: part}
+  stats: "Play stats\nvisits and runs" {class: part}
 }
 
-worker: "Cloudflare Worker" {
-  assets: "Static files\nthe built game"
-  room: "Room\none per co-op game"
-  stats: "Play stats\nvisits and runs"
+store: "" {
+  class: note
+  layout: grid {columns: 2; horizontal-gap: 64; padding: 0}
+  owner: "Owner" {class: part; height: 72}
+  db: "D1 database" {class: part; shape: cylinder; height: 88}
 }
 
-db: "D1 database" {shape: cylinder}
-owner: "Owner" {shape: person}
-
-worker.assets -> browsers: "HTTPS"
-browsers <-> worker.room: "WebSocket"
-browsers -> worker.stats: "reports"
-worker.stats <-> db: "SQL"
-owner -> worker.stats: "/stats page"
+browsers -> worker.files: load the game
+browsers <-> worker.room: WebSocket
+browsers -> worker.stats: reports
+store.owner -> worker.stats: stats page
+worker.stats <-> store.db: SQL

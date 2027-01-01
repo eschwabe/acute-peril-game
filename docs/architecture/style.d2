@@ -1,0 +1,40 @@
+vars: {
+  d2-config: {
+    layout-engine: tala
+    pad: 8
+    # What no class sets: the arrows and their labels, and the frames in a sequence.
+    theme-overrides: {
+      N1: ${text}
+      N2: ${quiet}
+      B1: ${line}
+      B2: ${line}
+      B6: ${panel}
+    }
+  }
+}
+
+style.fill: transparent
+
+classes: {
+  part: {
+    style: {fill: ${page}; stroke: ${line}; font-color: ${text}; border-radius: 6; bold: false}
+  }
+  busy: {
+    style: {fill: ${busy}; stroke: ${busy-line}; font-color: ${text}; border-radius: 4; bold: false}
+  }
+  key: {
+    style: {fill: ${key}; stroke: ${key-line}; font-color: ${text}; border-radius: 4; bold: false}
+  }
+  idle: {
+    style: {fill: transparent; stroke: ${edge}; font-color: ${quiet}; border-radius: 4; stroke-dash: 4; bold: false}
+  }
+  panel: {
+    style: {fill: ${panel}; stroke: ${edge}; font-color: ${text}; border-radius: 8; font-size: 20}
+  }
+  reply: {
+    style.stroke-dash: 3
+  }
+  note: {
+    style: {fill: transparent; stroke: transparent; font-color: ${quiet}; bold: false}
+  }
+}

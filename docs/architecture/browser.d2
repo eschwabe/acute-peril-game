@@ -1,46 +1,47 @@
-...@brand
+...@light
 
-vars: {
-  d2-config: {
-    title: "Acute Peril: the program in the browser"
-    description: "App ties together four parts: Input, View, Game rules and Network. App calls each of them. Game rules and Network call back through the Run events and Table interfaces, which App implements."
+vars.d2-config.title: "Acute Peril: the program in the browser"
+
+layout: grid {columns: 1; gap: 64}
+
+input: Input {
+  class: panel
+  layout: grid {columns: 2; horizontal-gap: 24; padding: 24}
+  devices: "Keyboard and mouse,\nTouch controls" {class: part}
+  steering: "Steering reader" {class: part}
+}
+
+app: "App\nscreens and main loop" {class: key}
+
+parts: "" {
+  class: note
+  layout: grid {columns: 3; horizontal-gap: 24; padding: 0}
+  game: Game rules {
+    class: panel
+    layout: grid {columns: 1; gap: 12; padding: 24}
+    run: "Run" {class: part}
+    parts: "Arena, Flight, Combat,\nDirector, Score" {class: part}
+    content: "Enemies, Bosses,\nWaves, Upgrades" {class: part}
+  }
+  net: Network {
+    class: panel
+    layout: grid {columns: 1; gap: 12; padding: 24}
+    session: "Session, Link, Lobby" {class: part}
+    sides: "Host, Guest" {class: part}
+    stats: "Stats" {class: part}
+  }
+  view: View {
+    class: panel
+    layout: grid {columns: 1; gap: 12; padding: 24}
+    stage: "Stage" {class: part}
+    screens: "Hud, Menu, Upgrade\npicker, Touch view" {class: part}
+    sound: "Sound" {class: part}
   }
 }
 
-direction: down
-
-app: "App\nscreens and main loop" {class: focal}
-
-input: "Input" {
-  layout: grid {columns: 1; gap: 12}
-  devices: "Keyboard and mouse,\nTouch controls"
-  steering: "Steering reader"
-}
-
-game: "Game rules" {
-  layout: grid {columns: 1; gap: 12}
-  run: "Run"
-  parts: "Arena, Flight, Combat,\nDirector, Score"
-  content: "Enemies, Bosses,\nWaves, Upgrades"
-}
-
-net: "Network" {
-  layout: grid {columns: 1; gap: 12}
-  session: "Session, Link, Lobby"
-  sides: "Host, Guest"
-  stats: "Stats"
-}
-
-view: "View" {
-  layout: grid {columns: 1; gap: 12}
-  stage: "Stage"
-  screens: "Hud, Menu,\nUpgrade picker, Touch view"
-  sfx: "Sound"
-}
-
-input -> app: "Steering"
-app -> game: "update"
-game -> app: "Run events" {class: callback}
-app -> net: "read, update"
-net -> app: "Table" {class: callback}
-app -> view: "Effects, layout"
+input -> app: steering
+app -> parts.game: update
+parts.game -> app: run events {class: reply}
+app -> parts.net: read, update
+parts.net -> app: table {class: reply}
+app -> parts.view: effects, layout

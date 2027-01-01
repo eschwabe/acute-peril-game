@@ -1,34 +1,36 @@
-...@brand
+...@light
 
-vars: {
-  d2-config: {
-    title: "Acute Peril: the parts of a run"
-    description: "Run calls Flight, Director and Combat in order each frame. All three change the Arena. Director and Combat also change the Score. Director gets its content from Waves and Bosses. They report what happened through Run events."
-  }
+vars.d2-config.title: "Acute Peril: the parts of a run"
+
+layout: grid {
+  widths: 1 1 1
+  horizontal-gap: 96
+  vertical-gap: 64
+  map: |
+    events    events  events
+    run       run     run
+    director  combat  flight
+    content   score   arena
+  |
 }
 
-direction: down
-layout: hierarchical
+events: "Run events\nimplemented by App" {class: part}
+run: "Run\none game, start to finish" {class: key}
+flight: "Flight\nships, guns, pull of wells" {class: part}
+director: "Director\nwaves, hazards, bosses" {class: part}
+combat: "Combat\nhits, kills, lives" {class: part}
+arena: "Arena\neverything in play" {class: part}
+score: "Score\npoints, lives, multiplier" {class: part}
+content: "Waves and Bosses\nwhat each level holds" {class: part}
 
-run: "Run\none game, start to finish" {class: focal}
-
-flight: "Flight\nships, guns, pull of wells"
-director: "Director\nwaves, hazards, bosses"
-combat: "Combat\nhits, kills, lives"
-
-arena: "Arena\neverything in play"
-score: "Score\npoints, lives, multiplier"
-events: "Run events\nimplemented by App"
-content: "Waves and Bosses\nwhat each level holds"
-
-run -> flight: "1"
-run -> director: "2"
-run -> combat: "3"
-combat -> flight: "break ship"
+run -> events: "effects, level done, game over" {class: reply}
+run -> flight: "first"
+run -> director: "second"
+run -> combat: "third"
+combat -> flight: break ship
 flight -> arena
-director -> arena: "spawns"
 combat -> arena
-director -> score: "level bonus"
+director -> arena
+director -> score
 combat -> score
-director -> content: "plan wave,\ncreate boss"
-run -> events: "effects,\nlevel done,\ngame over" {class: callback}
+director -> content: plan wave

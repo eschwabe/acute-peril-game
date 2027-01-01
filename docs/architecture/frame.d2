@@ -1,31 +1,21 @@
-...@brand
+...@light
 
-vars: {
-  d2-config: {
-    title: "Acute Peril: one frame"
-    description: "Each tick, App reads the friend's messages, updates the run, plays the effects it reports, draws, and sends news to the friend when it is due."
-  }
-}
+vars.d2-config.title: "Acute Peril: one frame"
 
-layout: sequence
+layout: sequence {numbered: false}
 
-app: "App"
-net: "Session"
-run: "Run" {class: focal}
-view: "Stage, Hud, Sound"
+app: App {class: part}
+net: Session {class: part}
+run: Run {class: part}
+view: "Stage, Hud, Sound" {class: part}
 
-app -> net: "read messages"
-app -> run.update: "update"
-run.update -> app: "ask for steering"
-app -> run.update: "steering" {style.stroke-dash: 3}
-run.update -> run.update: "Flight: ships, guns, wells"
-run.update -> run.update: "Arena: loose things"
-run.update -> run.update: "Director: waves, hazards"
-run.update -> run.update: "Arena: enemies"
-run.update -> run.update: "Director: boss"
-run.update -> run.update: "Combat: collisions"
-run.update -> app: "show effect, at any step above"
-app -> view: "play effect"
-app -> net: "as co-op host: pass effect on"
-app -> view: "update and draw"
-app -> net: "send news when due"
+app -> net: read messages
+app -> run: update
+run -> app: ask for steering
+app -> run: steering {class: reply}
+run.rules: "Flight: ships, guns, wells\nArena: shots, pickups, shards\nDirector: waves, hazards\nArena: enemies\nDirector: boss\nCombat: collisions" {shape: page; class: key}
+run -> app: effects, at any step
+app -> view: play effects
+app -> net: pass effects on, as host
+app -> view: update and draw
+app -> net: send news when due
