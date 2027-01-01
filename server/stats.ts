@@ -279,12 +279,14 @@ export async function signIn(request: Request, env: StatsEnv): Promise<Response>
 
   const token = crypto.randomUUID();
   const id = await loginId(token, env.STATS_KEY);
+  // The cookie of an earlier login is replaced, so end that login too.
+  const old = await loginId(tokenOf(request), env.STATS_KEY);
   const now = Date.now();
   const seconds = KEEP_LOGIN * 86_400;
   try {
     await withTables(db, () =>
       db.batch([
-        db.prepare('DELETE FROM logins WHERE expires <= ?1').bind(now),
+        db.prepare('DELETE FROM logins WHERE expires <= ?1 OR id = ?2').bind(now, old),
         db
           .prepare('INSERT INTO logins (id, expires) VALUES (?1, ?2)')
           .bind(id, now + seconds * 1000),
@@ -377,5 +379,6 @@ const noDatabase = () => problem(503, 'The stats database is not connected yet.'
 
 function noAnswer(error: unknown): Response {
   console.error('Stats database:', error);
-  return problem(503, `The database didn't answer. ${String(error)}`);
+  // Without the details, as anyone can ask.
+  return problem(503, "The database didn't answer. Try again in a moment.");
 }

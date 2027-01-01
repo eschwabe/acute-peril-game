@@ -47,8 +47,21 @@ test('the stats page stays signed in until you sign out', async ({ context }) =>
 
   await page.reload();
   await expect(page.getByText('Latest visits')).toBeVisible();
+
+  // Trouble with the service isn't the end of the login.
+  await page.route('**/api/stats?*', (route) => route.abort());
+  await page.getByLabel('Period').selectOption('7');
+  await expect(page.getByText("Couldn't reach the stats service.")).toBeVisible();
+  await expect(page.getByLabel('Password')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  await page.unroute('**/api/stats?*');
+
+  const other = await context.newPage();
+  await other.goto(STATS);
+  await expect(other.getByText('Latest visits')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByLabel('Password')).toBeVisible();
+  await expect(other.getByLabel('Password')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Password')).toBeVisible();
   await expect(page.getByText('Latest visits')).toBeHidden();

@@ -179,11 +179,11 @@ describe('the stats database', () => {
 
   describe('signing in', () => {
     const KEY = 'pa ss é';
-    const login = (key: string, env: StatsEnv, url = 'https://game') =>
+    const login = (key: string, env: StatsEnv, url = 'https://game', Cookie = '') =>
       signIn(
         new Request(`${url}/api/stats/login`, {
           method: 'POST',
-          headers: { Authorization: `Bearer ${encodeURIComponent(key)}` },
+          headers: { Authorization: `Bearer ${encodeURIComponent(key)}`, Cookie },
         }),
         env,
       );
@@ -235,6 +235,28 @@ describe('the stats database', () => {
       expect(answer.headers.get('Set-Cookie')).toContain('stats-login=; Max-Age=0;');
       expect((await ask(here, env)).status).toBe(401);
       expect((await ask(elsewhere, env)).status).toBe(200);
+    });
+
+    it('ends when the same browser signs in again', async () => {
+      const env = { DB: db, STATS_KEY: KEY };
+      const first = cookieOf(await login(KEY, env));
+      const second = cookieOf(await login(KEY, env, 'https://game', first));
+      expect((await ask(first, env)).status).toBe(401);
+      expect((await ask(second, env)).status).toBe(200);
+    });
+
+    it('keeps database errors to the log', async () => {
+      const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const DB = {
+        prepare: () => {
+          throw new Error('inner details');
+        },
+      } as unknown as D1Database;
+      const answer = await ask('stats-login=x', { DB, STATS_KEY: KEY });
+      expect(answer.status).toBe(503);
+      expect(await answer.text()).not.toContain('inner details');
+      expect(log).toHaveBeenCalledOnce();
+      log.mockRestore();
     });
 
     it('ends when the password changes', async () => {

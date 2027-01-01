@@ -436,10 +436,14 @@
         const days = Number($('days').value);
         const offset = -new Date().getTimezoneOffset();
         const answer = await ask(`/api/stats?days=${days}&offset=${offset}`);
-        if (answer.problem) return showLogin(answer.status === 401 ? '' : answer.problem);
-        $('problem').hidden = $('login').hidden = true;
-        $('stats').hidden = $('controls').hidden = false;
-        draw(answer, days);
+        if (answer.status === 401) return showLogin('');
+        // In other trouble the login may still be good, so signing out must stay possible.
+        $('problem').textContent = answer.problem ?? '';
+        $('problem').hidden = !answer.problem;
+        $('stats').hidden = !!answer.problem;
+        $('login').hidden = true;
+        $('controls').hidden = false;
+        if (!answer.problem) draw(answer, days);
       }
 
       $('login').addEventListener('submit', async (e) => {
@@ -456,11 +460,18 @@
       });
       $('sign-out').addEventListener('click', async () => {
         const { problem } = await ask('/api/stats/login', { method: 'DELETE' });
-        // Loading the page again leaves none of the stats behind in it.
-        if (!problem) return location.reload();
+        if (!problem) {
+          // Loading the page again leaves none of the stats behind in it.
+          signedOut.postMessage('');
+          return location.reload();
+        }
         $('problem').textContent = `You are still signed in. ${problem}`;
         $('problem').hidden = false;
       });
+      // Other tabs, and a page that the Back button brings back, may still show stats.
+      const signedOut = new BroadcastChannel('acute-peril.signed-out');
+      signedOut.addEventListener('message', () => location.reload());
+      addEventListener('pageshow', (e) => e.persisted && location.reload());
       $('days').addEventListener('change', load);
       load();
     </script>
